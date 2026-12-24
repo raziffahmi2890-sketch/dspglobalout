@@ -21,5 +21,5 @@ if %ERRORLEVEL%==0 (
 )
 
 echo ERROR: gradle-wrapper.jar tidak ditemukan dan Gradle tidak ada di PATH.
-echo Buka proyek di Android Studio atau jalankan: gradle wrapper --gradle-version 8.14.5
+echo Buka proyek di Android Studio atau jalankan: gradle wrapper --gradle-version 9.5.3
 exit /b 1
