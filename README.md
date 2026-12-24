@@ -2,6 +2,10 @@
 
 DSP GlobalOut adalah aplikasi pemrosesan audio Android dengan mesin audio native C++ berbasis [Oboe](https://github.com/google/oboe). Antarmukanya menyediakan meter level audio real-time dan kontrol untuk dinamika, output utama, routing, serta efek audio.
 
+## Screenshot
+
+![Tampilan aplikasi DSP GlobalOut](docs/images/dspglobalout-app.webp)
+
 ## Fitur
 
 - Mesin audio native berlatensi rendah
@@ -50,10 +54,18 @@ Untuk membuat catatan secara lokal, pasang dan autentikasi Gemini CLI sesuai [pa
 GEMINI_API_KEY=... bash scripts/generate-release-notes.sh v1.1
 ```
 
+### Gemini CLI sebagai custom agent Copilot
+
+Profil `Gemini CLI Release Assistant` tersedia di `.github/agents/gemini-cli.agent.md` untuk membuat draf catatan rilis dari judul commit. Untuk sesi Copilot yang berjalan di GitHub Actions, `.github/workflows/copilot-setup-steps.yml` memasang Gemini CLI versi `0.74.1`. Profil ini menggunakan skrip rilis yang sama dan tidak mengirim kode sumber ke Gemini. Model utama tetap dipilih oleh Copilot; Gemini CLI hanya dipakai untuk menghasilkan draf catatan rilis.
+
+Autentikasi Gemini harus dikonfigurasi sebagai secret `GEMINI_API_KEY` di environment `copilot` agar tersedia bagi Copilot cloud agent. Untuk menggunakan profil ini di mesin lokal atau Copilot CLI, pasang Gemini CLI secara lokal dan sediakan secret yang sama di environment shell.
+
 ## Struktur proyek
 
 - `app/src/main/java/` — aplikasi Android, UI Compose, dan state
 - `app/src/main/cpp/` — mesin audio native C++
 - `scripts/generate-release-notes.sh` — generator catatan rilis Gemini CLI
+- `.github/agents/gemini-cli.agent.md` — custom agent Gemini CLI untuk Copilot
+- `.github/workflows/copilot-setup-steps.yml` — instalasi Gemini CLI untuk Copilot cloud agent
 - `.github/workflows/main.yml` — workflow build dan pengujian
 - `.github/workflows/release-apk.yml` — workflow rilis APK berdasarkan tag
