@@ -154,7 +154,7 @@ else
   "${release_args[@]}"
 fi
 
-latest_tag="$(gh release view latest --repo "$GITHUB_REPOSITORY" --json tagName --jq '.tagName')"
+latest_tag="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq '.tagName')"
 if [[ "$latest_tag" != "$release_tag" ]]; then
   echo "Expected latest release $release_tag, got $latest_tag." >&2
   exit 1
