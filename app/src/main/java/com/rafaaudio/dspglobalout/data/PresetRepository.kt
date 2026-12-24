@@ -1,183 +1,224 @@
 package com.rafaaudio.dspglobalout.data
 
-object PresetRepository {
-    private fun dynamicEq(
-        thresholdDb: Float,
-        ratio: Float,
-        attackMs: Float,
-        releaseMs: Float,
-        postGainDb: Float,
-        bandPostGainsDb: List<Float> = List(4) { postGainDb }
-    ) = DynamicsParams(
-        bands = listOf(
-            DynamicEqBand(1, "Low", 250f, thresholdDb = thresholdDb, ratio = ratio, attackMs = attackMs, releaseMs = releaseMs, postGainDb = bandPostGainsDb[0]),
-            DynamicEqBand(2, "Low-mid", 1200f, thresholdDb = thresholdDb + 2f, ratio = ratio, attackMs = attackMs, releaseMs = releaseMs, postGainDb = bandPostGainsDb[1]),
-            DynamicEqBand(3, "High-mid", 5000f, thresholdDb = thresholdDb + 4f, ratio = ratio + 0.5f, attackMs = attackMs, releaseMs = releaseMs, postGainDb = bandPostGainsDb[2]),
-            DynamicEqBand(4, "High", 20000f, thresholdDb = thresholdDb + 1f, ratio = ratio, attackMs = attackMs, releaseMs = releaseMs, postGainDb = bandPostGainsDb[3])
-        )
-    )
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import org.json.JSONArray
+import org.json.JSONObject
 
-    val defaultPresets = listOf(
-        DspPreset(
-            id = "bass_nonjok",
-            name = "Bass Nonjok",
-            description = "Bass tebal dan punchy dengan low-mid yang tetap terkontrol.",
-            dynamics = dynamicEq(
-                thresholdDb = -20f,
-                ratio = 3.5f,
-                attackMs = 18f,
-                releaseMs = 140f,
-                postGainDb = 0f,
-                bandPostGainsDb = listOf(4f, 2f, 0f, -1f)
-            ),
-            eq = EqParams(
-                isEnabled = true,
-                bands = listOf(
-                    EqBand(1, 45f, 4f, 0.9f),
-                    EqBand(2, 100f, 3f, 1.0f),
-                    EqBand(3, 250f, 1f, 1.1f),
-                    EqBand(4, 500f, -1.5f, 1.0f),
-                    EqBand(5, 8000f, 1f, 0.8f)
-                ),
-                lowCutHz = 25f,
-                highCutHz = 19000f
-            ),
-            imager = ImagerParams(isEnabled = true, widthPercent = 110f, bassCrossoverHz = 110f, bassWidthPercent = 85f),
-            tube = TubeParams(isEnabled = false, drive = 10f, bias = 50f, mix = 10f, tubeType = "12AX7"),
-            limiter = LimiterParams(isEnabled = true, ceilingDb = -0.8f, releaseMs = 45f)
-        ),
-        DspPreset(
-            id = "vokal_jelas",
-            name = "Vokal Jelas",
-            description = "Fokus pada artikulasi dan presence vokal dengan low-end yang lebih bersih.",
-            dynamics = dynamicEq(
-                thresholdDb = -22f,
-                ratio = 3f,
-                attackMs = 6f,
-                releaseMs = 110f,
-                postGainDb = 0f,
-                bandPostGainsDb = listOf(-1f, 0f, 2.5f, 1.5f)
-            ),
-            eq = EqParams(
-                isEnabled = true,
-                bands = listOf(
-                    EqBand(1, 80f, -2f, 1.0f),
-                    EqBand(2, 250f, -1.5f, 1.1f),
-                    EqBand(3, 1500f, 1f, 1.0f),
-                    EqBand(4, 3500f, 2.5f, 1.2f),
-                    EqBand(5, 10000f, 1.5f, 0.9f)
-                ),
-                lowCutHz = 75f,
-                highCutHz = 19000f
-            ),
-            imager = ImagerParams(isEnabled = true, widthPercent = 105f, bassCrossoverHz = 150f, bassWidthPercent = 95f),
-            tube = TubeParams(isEnabled = false, drive = 12f, bias = 52f, mix = 10f, tubeType = "12AX7"),
-            limiter = LimiterParams(isEnabled = true, ceilingDb = -0.8f, releaseMs = 35f)
-        ),
-        DspPreset(
-            id = "transparent",
-            name = "Mastering Transparent",
-            description = "Clean, open mastering chain for acoustic and orchestral mixes.",
-            dynamics = dynamicEq(thresholdDb = -14f, ratio = 2.0f, attackMs = 30f, releaseMs = 200f, postGainDb = 1.5f),
-            eq = EqParams(
-                isEnabled = true,
-                bands = listOf(
-                    EqBand(1, 40f, 0.5f, 0.8f),
-                    EqBand(2, 220f, -0.5f, 1.2f),
-                    EqBand(3, 1200f, 0.2f, 1.0f),
-                    EqBand(4, 4500f, 1.5f, 1.5f),
-                    EqBand(5, 14000f, 2.0f, 1.0f)
-                ),
-                lowCutHz = 25f,
-                highCutHz = 20000f
-            ),
-            imager = ImagerParams(isEnabled = true, widthPercent = 115f, bassCrossoverHz = 100f, bassWidthPercent = 90f),
-            tube = TubeParams(isEnabled = false, drive = 10f, bias = 50f, mix = 15f, tubeType = "12AX7"),
-            limiter = LimiterParams(isEnabled = true, ceilingDb = -0.3f, releaseMs = 40f)
-        ),
-        DspPreset(
-            id = "punchy_edm",
-            name = "Punchy EDM Club",
-            description = "High energy, tight low-end and crisp high fidelity air.",
-            dynamics = dynamicEq(thresholdDb = -20f, ratio = 4.5f, attackMs = 10f, releaseMs = 80f, postGainDb = 3.5f),
-            eq = EqParams(
-                isEnabled = true,
-                bands = listOf(
-                    EqBand(1, 60f, 3.5f, 1.2f),
-                    EqBand(2, 180f, -1.0f, 1.5f),
-                    EqBand(3, 1000f, 0f, 1.0f),
-                    EqBand(4, 3500f, 2.5f, 1.2f),
-                    EqBand(5, 12000f, 4.0f, 0.8f)
-                ),
-                lowCutHz = 20f,
-                highCutHz = 20000f
-            ),
-            imager = ImagerParams(isEnabled = true, widthPercent = 135f, bassCrossoverHz = 120f, bassWidthPercent = 85f),
-            tube = TubeParams(isEnabled = true, drive = 35f, bias = 60f, mix = 25f, tubeType = "EL34"),
-            limiter = LimiterParams(isEnabled = true, ceilingDb = -0.1f, releaseMs = 30f)
-        ),
-        DspPreset(
-            id = "warm_analog",
-            name = "Warm Analog Tube",
-            description = "Vintage console saturation with smooth rolled-off highs and thick mids.",
-            dynamics = dynamicEq(thresholdDb = -16f, ratio = 2.5f, attackMs = 25f, releaseMs = 300f, postGainDb = 2.0f),
-            eq = EqParams(
-                isEnabled = true,
-                bands = listOf(
-                    EqBand(1, 80f, 2.0f, 1.0f),
-                    EqBand(2, 350f, 1.5f, 0.9f),
-                    EqBand(3, 1500f, -0.8f, 1.2f),
-                    EqBand(4, 5000f, 0.5f, 1.0f),
-                    EqBand(5, 10000f, -1.5f, 1.5f)
-                ),
-                lowCutHz = 30f,
-                highCutHz = 18000f
-            ),
-            imager = ImagerParams(isEnabled = true, widthPercent = 105f, bassCrossoverHz = 150f, bassWidthPercent = 95f),
-            tube = TubeParams(isEnabled = true, drive = 65f, bias = 45f, mix = 50f, tubeType = "Germanium"),
-            limiter = LimiterParams(isEnabled = true, ceilingDb = -0.5f, releaseMs = 60f)
-        ),
-        DspPreset(
-            id = "vocal_presence",
-            name = "Vocal Lead Polish",
-            description = "Focused vocal clarity, de-essing, and controlled dynamic range.",
-            dynamics = dynamicEq(thresholdDb = -22f, ratio = 3.5f, attackMs = 5f, releaseMs = 120f, postGainDb = 4.0f),
-            eq = EqParams(
-                isEnabled = true,
-                bands = listOf(
-                    EqBand(1, 100f, -2.0f, 1.5f),
-                    EqBand(2, 400f, -1.0f, 1.2f),
-                    EqBand(3, 2500f, 2.0f, 1.5f),
-                    EqBand(4, 6500f, 3.5f, 2.0f),
-                    EqBand(5, 12000f, 2.5f, 1.0f)
-                ),
-                lowCutHz = 80f,
-                highCutHz = 19000f
-            ),
-            imager = ImagerParams(isEnabled = true, widthPercent = 110f, bassCrossoverHz = 200f, bassWidthPercent = 100f),
-            tube = TubeParams(isEnabled = true, drive = 20f, bias = 55f, mix = 20f, tubeType = "12AX7"),
-            limiter = LimiterParams(isEnabled = true, ceilingDb = -0.3f, releaseMs = 30f)
-        ),
-        DspPreset(
-            id = "podcast_broadcast",
-            name = "Podcast Broadcast",
-            description = "Warm broadcast speech with maximum loudness and pristine clarity.",
-            dynamics = dynamicEq(thresholdDb = -24f, ratio = 5.0f, attackMs = 8f, releaseMs = 150f, postGainDb = 5.0f),
-            eq = EqParams(
-                isEnabled = true,
-                bands = listOf(
-                    EqBand(1, 120f, 1.5f, 1.0f),
-                    EqBand(2, 300f, -1.5f, 1.2f),
-                    EqBand(3, 1800f, 1.0f, 1.0f),
-                    EqBand(4, 5000f, 2.0f, 1.5f),
-                    EqBand(5, 10000f, 0.5f, 1.0f)
-                ),
-                lowCutHz = 75f,
-                highCutHz = 16000f
-            ),
-            imager = ImagerParams(isEnabled = true, widthPercent = 100f, bassCrossoverHz = 150f, bassWidthPercent = 100f),
-            tube = TubeParams(isEnabled = false, drive = 15f, bias = 50f, mix = 10f, tubeType = "12AX7"),
-            limiter = LimiterParams(isEnabled = true, ceilingDb = -1.0f, releaseMs = 50f)
-        )
-    )
+private val Context.dspDataStore: DataStore<Preferences> by preferencesDataStore(name = "rafa_dsp_presets")
+
+class PresetRepository(private val context: Context) {
+    private val keyUserPresets = stringPreferencesKey("user_presets_json")
+    private val keyActivePresetId = stringPreferencesKey("active_preset_id")
+
+    val userPresetsFlow: Flow<List<DspPreset>> = context.dspDataStore.data.map { prefs ->
+        val raw = prefs[keyUserPresets].orEmpty()
+        if (raw.isBlank()) emptyList() else decodePresets(raw)
+    }
+
+    val activePresetIdFlow: Flow<String> = context.dspDataStore.data.map { prefs ->
+        prefs[keyActivePresetId] ?: "factory_flat"
+    }
+
+    suspend fun saveUserPreset(preset: DspPreset, existingUserPresets: List<DspPreset>) {
+        val updated = existingUserPresets.filterNot { it.id == preset.id } + preset.copy(isFactory = false)
+        context.dspDataStore.edit { prefs ->
+            prefs[keyUserPresets] = encodePresets(updated)
+            prefs[keyActivePresetId] = preset.id
+        }
+    }
+
+    suspend fun deleteUserPreset(presetId: String, existingUserPresets: List<DspPreset>) {
+        val updated = existingUserPresets.filterNot { it.id == presetId }
+        context.dspDataStore.edit { prefs ->
+            prefs[keyUserPresets] = encodePresets(updated)
+            if (prefs[keyActivePresetId] == presetId) {
+                prefs[keyActivePresetId] = "factory_flat"
+            }
+        }
+    }
+
+    suspend fun setActivePresetId(id: String) {
+        context.dspDataStore.edit { prefs ->
+            prefs[keyActivePresetId] = id
+        }
+    }
+
+    private fun encodePresets(list: List<DspPreset>): String {
+        val arr = JSONArray()
+        list.forEach { p ->
+            val obj = JSONObject()
+            obj.put("id", p.id)
+            obj.put("name", p.name)
+            obj.put("category", p.category)
+
+            val eqArr = JSONArray()
+            p.eqBands.forEach { b ->
+                eqArr.put(JSONObject().apply {
+                    put("index", b.index)
+                    put("label", b.label)
+                    put("enabled", b.enabled)
+                    put("freqHz", b.freqHz.toDouble())
+                    put("gainDb", b.gainDb.toDouble())
+                    put("q", b.q.toDouble())
+                    put("type", b.type.name)
+                })
+            }
+            obj.put("eqBands", eqArr)
+
+            obj.put("cutFilters", JSONObject().apply {
+                put("hpfEnabled", p.cutFilters.hpfEnabled)
+                put("hpfFreqHz", p.cutFilters.hpfFreqHz.toDouble())
+                put("hpfSlope", p.cutFilters.hpfSlope.name)
+                put("lpfEnabled", p.cutFilters.lpfEnabled)
+                put("lpfFreqHz", p.cutFilters.lpfFreqHz.toDouble())
+                put("lpfSlope", p.cutFilters.lpfSlope.name)
+            })
+
+            val compArr = JSONArray()
+            p.compBands.forEach { c ->
+                compArr.put(JSONObject().apply {
+                    put("index", c.index)
+                    put("name", c.name)
+                    put("rangeLabel", c.rangeLabel)
+                    put("enabled", c.enabled)
+                    put("thresholdDb", c.thresholdDb.toDouble())
+                    put("ratio", c.ratio.toDouble())
+                    put("attackMs", c.attackMs.toDouble())
+                    put("releaseMs", c.releaseMs.toDouble())
+                    put("makeupDb", c.makeupDb.toDouble())
+                    put("kneeDb", c.kneeDb.toDouble())
+                })
+            }
+            obj.put("compBands", compArr)
+
+            obj.put("tube", JSONObject().apply {
+                put("enabled", p.tube.enabled)
+                put("drive", p.tube.drive.toDouble())
+                put("mix", p.tube.mix.toDouble())
+                put("warmth", p.tube.warmth.toDouble())
+            })
+            obj.put("imager", JSONObject().apply {
+                put("enabled", p.imager.enabled)
+                put("width", p.imager.width.toDouble())
+                put("monoBassHz", p.imager.monoBassHz.toDouble())
+            })
+            obj.put("limiter", JSONObject().apply {
+                put("enabled", p.limiter.enabled)
+                put("ceilingDb", p.limiter.ceilingDb.toDouble())
+                put("releaseMs", p.limiter.releaseMs.toDouble())
+                put("softClip", p.limiter.softClip)
+            })
+
+            val orderArr = JSONArray()
+            p.moduleOrder.forEach { orderArr.put(it.name) }
+            obj.put("moduleOrder", orderArr)
+
+            arr.put(obj)
+        }
+        return arr.toString()
+    }
+
+    private fun decodePresets(raw: String): List<DspPreset> = runCatching {
+        val arr = JSONArray(raw)
+        List(arr.length()) { i ->
+            val obj = arr.getJSONObject(i)
+            val eqArr = obj.optJSONArray("eqBands")
+            val eqBands = if (eqArr != null && eqArr.length() == 5) {
+                List(5) { idx ->
+                    val b = eqArr.getJSONObject(idx)
+                    EqBand(
+                        index = b.optInt("index", idx),
+                        label = b.optString("label", "B${idx + 1}"),
+                        enabled = b.optBoolean("enabled", true),
+                        freqHz = b.optDouble("freqHz", 1000.0).toFloat(),
+                        gainDb = b.optDouble("gainDb", 0.0).toFloat(),
+                        q = b.optDouble("q", 1.0).toFloat(),
+                        type = runCatching { EqFilterType.valueOf(b.optString("type")) }
+                            .getOrDefault(EqFilterType.PEAKING)
+                    )
+                }
+            } else defaultEqBands()
+
+            val cf = obj.optJSONObject("cutFilters")
+            val cutFilters = if (cf != null) CutFilterConfig(
+                hpfEnabled = cf.optBoolean("hpfEnabled", false),
+                hpfFreqHz = cf.optDouble("hpfFreqHz", 60.0).toFloat(),
+                hpfSlope = runCatching { FilterSlope.valueOf(cf.optString("hpfSlope")) }.getOrDefault(FilterSlope.SLOPE_12),
+                lpfEnabled = cf.optBoolean("lpfEnabled", false),
+                lpfFreqHz = cf.optDouble("lpfFreqHz", 18000.0).toFloat(),
+                lpfSlope = runCatching { FilterSlope.valueOf(cf.optString("lpfSlope")) }.getOrDefault(FilterSlope.SLOPE_12)
+            ) else CutFilterConfig()
+
+            val cArr = obj.optJSONArray("compBands")
+            val compBands = if (cArr != null && cArr.length() == 4) {
+                List(4) { idx ->
+                    val c = cArr.getJSONObject(idx)
+                    CompressorBand(
+                        index = c.optInt("index", idx),
+                        name = c.optString("name", "B$idx"),
+                        rangeLabel = c.optString("rangeLabel", ""),
+                        enabled = c.optBoolean("enabled", true),
+                        thresholdDb = c.optDouble("thresholdDb", -18.0).toFloat(),
+                        ratio = c.optDouble("ratio", 3.0).toFloat(),
+                        attackMs = c.optDouble("attackMs", 12.0).toFloat(),
+                        releaseMs = c.optDouble("releaseMs", 120.0).toFloat(),
+                        makeupDb = c.optDouble("makeupDb", 0.0).toFloat(),
+                        kneeDb = c.optDouble("kneeDb", 4.0).toFloat()
+                    )
+                }
+            } else defaultCompBands()
+
+            val tb = obj.optJSONObject("tube")
+            val tube = if (tb != null) TubeConfig(
+                enabled = tb.optBoolean("enabled", true),
+                drive = tb.optDouble("drive", 0.25).toFloat(),
+                mix = tb.optDouble("mix", 0.35).toFloat(),
+                warmth = tb.optDouble("warmth", 0.4).toFloat()
+            ) else TubeConfig()
+
+            val im = obj.optJSONObject("imager")
+            val imager = if (im != null) ImagerConfig(
+                enabled = im.optBoolean("enabled", true),
+                width = im.optDouble("width", 1.15).toFloat(),
+                monoBassHz = im.optDouble("monoBassHz", 120.0).toFloat()
+            ) else ImagerConfig()
+
+            val lm = obj.optJSONObject("limiter")
+            val limiter = if (lm != null) LimiterConfig(
+                enabled = lm.optBoolean("enabled", true),
+                ceilingDb = lm.optDouble("ceilingDb", -0.5).toFloat(),
+                releaseMs = lm.optDouble("releaseMs", 80.0).toFloat(),
+                softClip = lm.optBoolean("softClip", true)
+            ) else LimiterConfig()
+
+            val ordArr = obj.optJSONArray("moduleOrder")
+            val order = if (ordArr != null && ordArr.length() == DspModuleId.entries.size) {
+                List(ordArr.length()) { k ->
+                    runCatching { DspModuleId.valueOf(ordArr.getString(k)) }
+                        .getOrDefault(DspModuleId.entries[k])
+                }.distinct().let { if (it.size == 5) it else DspModuleId.entries.toList() }
+            } else DspModuleId.entries.toList()
+
+            DspPreset(
+                id = obj.getString("id"),
+                name = obj.getString("name"),
+                category = obj.optString("category", "Custom"),
+                isFactory = false,
+                eqBands = eqBands,
+                cutFilters = cutFilters,
+                compBands = compBands,
+                tube = tube,
+                imager = imager,
+                limiter = limiter,
+                moduleOrder = order
+            )
+        }
+    }.getOrDefault(emptyList())
 }
