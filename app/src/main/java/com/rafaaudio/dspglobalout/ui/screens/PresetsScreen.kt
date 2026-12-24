@@ -29,8 +29,13 @@ fun PresetsScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Text(
-            text = "Mastering Presets Library",
+            text = "Preset Suara",
             style = MaterialTheme.typography.titleMedium
+        )
+        Text(
+            text = "Pilih karakter Bass Nonjok atau Vokal Jelas, atau gunakan preset mastering lainnya. Preset memuat konfigurasi EQ dan Dynamic EQ; pemrosesan EQ statis di Mixer belum tersedia.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
         LazyColumn(

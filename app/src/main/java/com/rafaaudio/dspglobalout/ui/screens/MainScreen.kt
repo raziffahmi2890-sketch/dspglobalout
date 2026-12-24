@@ -7,11 +7,15 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.rafaaudio.dspglobalout.data.DynamicEqBand
 import com.rafaaudio.dspglobalout.data.DspPreset
 import com.rafaaudio.dspglobalout.data.DspUiState
+import com.rafaaudio.dspglobalout.data.EqBand
+import com.rafaaudio.dspglobalout.data.EqParams
+import com.rafaaudio.dspglobalout.data.LocalTrackMixer
 
 enum class DspScreen(val title: String, val icon: ImageVector) {
-    DYNAMICS("Dynamics", Icons.Rounded.Compress),
+    DYNAMICS("Dynamic EQ", Icons.Rounded.Compress),
     EQ("Param EQ", Icons.Rounded.Equalizer),
     MIXER("Mixer / FX", Icons.Rounded.Tune),
     ROUTING("Routing", Icons.Rounded.AccountTree),
@@ -30,16 +34,23 @@ fun MainScreen(
     onToggleImager: (Boolean) -> Unit,
     onToggleTube: (Boolean) -> Unit,
     onToggleLimiter: (Boolean) -> Unit,
-    onUpdateDynamics: (Float?, Float?, Float?, Float?, Float?) -> Unit,
-    onUpdateEqBand: (Int, Float?, Float?, Float?) -> Unit,
-    onUpdateEqCuts: (Float?, Float?) -> Unit,
+    onMoveRoutingModule: (String, Int) -> Unit,
+    onUpdateDynamicEqBand: (DynamicEqBand) -> Unit,
+    onUpdateEqBand: (EqBand) -> Unit,
+    onUpdateEqParams: (EqParams) -> Unit,
     onUpdateImager: (Float?, Float?, Float?) -> Unit,
     onUpdateTube: (Float?, Float?, Float?, String?) -> Unit,
-    onUpdateLimiter: (Float?, Float?, Boolean?) -> Unit,
+    onUpdateLimiter: (Float?, Float?) -> Unit,
     onLoadPreset: (String) -> Unit,
+    onStereoBalanceChange: (Float) -> Unit,
+    onToggleOutputMute: (Boolean) -> Unit,
+    onOpenReleaseNotes: () -> Unit,
+    hasUnreadRelease: Boolean,
+    isCheckingRelease: Boolean,
+    trackMixer: LocalTrackMixer,
     modifier: Modifier = Modifier
 ) {
-    var currentScreen by remember { mutableStateOf(DspScreen.DYNAMICS) }
+    var currentScreen by remember { mutableStateOf(DspScreen.MIXER) }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -47,7 +58,10 @@ fun MainScreen(
             HeaderBar(
                 uiState = uiState,
                 onToggleGlobalBypass = onToggleGlobalBypass,
-                onOutputGainChange = onOutputGainChange
+                onOutputGainChange = onOutputGainChange,
+                onOpenReleaseNotes = onOpenReleaseNotes,
+                hasUnreadRelease = hasUnreadRelease,
+                isCheckingRelease = isCheckingRelease
             )
         },
         bottomBar = {
@@ -72,13 +86,13 @@ fun MainScreen(
                 DspScreen.DYNAMICS -> DynamicsScreen(
                     uiState = uiState,
                     onToggleDynamics = onToggleDynamics,
-                    onUpdateDynamics = onUpdateDynamics
+                    onUpdateBand = onUpdateDynamicEqBand
                 )
                 DspScreen.EQ -> EqScreen(
                     uiState = uiState,
                     onToggleEq = onToggleEq,
                     onUpdateEqBand = onUpdateEqBand,
-                    onUpdateEqCuts = onUpdateEqCuts
+                    onUpdateEqParams = onUpdateEqParams
                 )
                 DspScreen.MIXER -> MixerScreen(
                     uiState = uiState,
@@ -87,10 +101,15 @@ fun MainScreen(
                     onToggleLimiter = onToggleLimiter,
                     onUpdateImager = onUpdateImager,
                     onUpdateTube = onUpdateTube,
-                    onUpdateLimiter = onUpdateLimiter
+                    onUpdateLimiter = onUpdateLimiter,
+                    onOutputGainChange = onOutputGainChange,
+                    onStereoBalanceChange = onStereoBalanceChange,
+                    onToggleOutputMute = onToggleOutputMute,
+                    trackMixer = trackMixer
                 )
                 DspScreen.ROUTING -> RoutingScreen(
                     uiState = uiState,
+                    onMoveModule = onMoveRoutingModule,
                     onToggleModule = { id ->
                         when (id) {
                             "dynamics" -> onToggleDynamics(!uiState.dynamics.isEnabled)

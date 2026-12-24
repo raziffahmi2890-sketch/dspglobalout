@@ -1,6 +1,6 @@
 # DSP GlobalOut
 
-DSP GlobalOut adalah aplikasi pemrosesan audio Android dengan mesin audio native C++ berbasis [Oboe](https://github.com/google/oboe). Antarmukanya menyediakan meter level audio real-time dan kontrol untuk dinamika, output utama, routing, serta efek audio.
+DSP GlobalOut adalah mixer audio Android berbasis [Oboe](https://github.com/google/oboe) dan pemutar media Android. Aplikasi dapat mencampur file audio yang dipilih pengguna; layar DSP menyediakan kontrol konfigurasi dinamika, EQ, routing, dan efek.
 
 ## Screenshot
 
@@ -8,12 +8,29 @@ DSP GlobalOut adalah aplikasi pemrosesan audio Android dengan mesin audio native
 
 ## Fitur
 
-- Mesin audio native berlatensi rendah
-- Kontrol dynamics dan master limiter: threshold, ratio, attack, release, ceiling, makeup gain, knee, dan mix
-- Meter peak kiri/kanan dan gain reduction real-time
-- Kontrol routing audio dan modul
-- Layar parametric EQ, stereo imager, tube warmth, limiter, dan preset
+- Mesin output native berbasis Oboe
+- Mixer track audio lokal: impor beberapa file, kontrol level/pan, mute/solo, seek, dan master gain/balance
+- Dynamic EQ empat band pada track lokal: crossover, threshold, ratio, attack/release, knee, dan post-gain melalui Android `DynamicsProcessing`
+- EQ parametrik 5 band: Low Shelf, Bell/Peak, High Shelf, Low-cut/HPF, High-cut/LPF, frekuensi, gain, Q, dan slope filter
+- Kontrol konfigurasi imager, tube, limiter, routing, serta preset
+- Routing interaktif untuk mengaktifkan/menonaktifkan modul dan mengubah urutan tampilannya
+- Preset `Bass Nonjok` dan `Vokal Jelas` dengan karakter dynamic EQ berbeda, plus preset mastering lainnya
+- Kontrol imager, tube, dan limiter; konfigurasi kontrol disimpan dalam state aplikasi
 - Catatan rilis otomatis di aplikasi untuk rilis GitHub yang baru dipublikasikan
+
+## Batasan audio Android
+
+Aplikasi memutar dan mencampur file audio yang dipilih pengguna; audio stream diputar oleh Android dan tidak dicapture dari aplikasi lain. Android mensyaratkan persetujuan pengguna melalui MediaProjection untuk Audio Playback Capture; Oboe di aplikasi ini membuka output stream tanpa sumber input. Karena itu, Mixer tidak mengubah volume global perangkat atau memproses audio aplikasi lain. Dynamic EQ diterapkan per track melalui sesi audio `MediaPlayer` jika implementasi efek perangkat mendukungnya; jika tidak, track tetap diputar tanpa efek dan Mixer menampilkan status. EQ statis, imager, tube, dan limiter belum memproses track impor. Pembacaan meter native bukan LUFS atau true-peak.
+
+Referensi fitur audio:
+
+- [Oboe: low-latency audio on Android](https://developer.android.com/games/sdk/oboe)
+- [Audio Playback Capture](https://developer.android.com/media/platform/av-capture)
+- [AudioTrack API](https://developer.android.com/reference/android/media/AudioTrack)
+- [MediaPlayer API](https://developer.android.com/reference/android/media/MediaPlayer)
+- [DynamicsProcessing API](https://developer.android.com/reference/android/media/audiofx/DynamicsProcessing)
+- [Android DynamicsProcessing EQ bands](https://developer.android.com/reference/android/media/audiofx/DynamicsProcessing.EqBand)
+- [Parametric EQ controls and filter types (iZotope)](https://www.izotope.com/en/learn/parametric-eq.html)
 
 ## Persyaratan
 

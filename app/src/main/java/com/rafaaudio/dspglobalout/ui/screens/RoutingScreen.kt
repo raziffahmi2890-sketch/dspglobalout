@@ -14,6 +14,7 @@ import com.rafaaudio.dspglobalout.ui.components.AudioRoutingFlow
 fun RoutingScreen(
     uiState: DspUiState,
     onToggleModule: (String) -> Unit,
+    onMoveModule: (String, Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val scrollState = rememberScrollState()
@@ -37,11 +38,17 @@ fun RoutingScreen(
             text = "Audio Routing & Processing Chain",
             style = MaterialTheme.typography.titleMedium
         )
+        Text(
+            text = "Atur urutan modul dengan tombol panah dan aktif/nonaktifkan modul dengan mengetuknya. Urutan ini mengatur tampilan routing; hanya Dynamic EQ yang diterapkan ke track impor jika didukung perangkat. Aplikasi tidak menangkap audio dari aplikasi lain.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
 
         AudioRoutingFlow(
             routingOrder = uiState.routingOrder,
             moduleStates = moduleStates,
-            onToggleModule = onToggleModule
+            onToggleModule = onToggleModule,
+            onMoveModule = onMoveModule
         )
 
         Card(
@@ -55,11 +62,11 @@ fun RoutingScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = "Oversampling & Latency Mode",
+                    text = "Audio Source & Output",
                     style = MaterialTheme.typography.titleSmall
                 )
                 Text(
-                    text = "Current Buffer: 128 samples (3.2 ms latency @ 96kHz)\nOversampling eliminates inter-sample peaks during high-gain mastering.",
+                    text = "Imported local tracks are played by Android. The native Oboe output stream has no audio input, and system-wide audio capture is not enabled.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

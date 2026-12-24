@@ -1,12 +1,11 @@
 package com.rafaaudio.dspglobalout.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -18,13 +17,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rafaaudio.dspglobalout.data.DspUiState
-import com.rafaaudio.dspglobalout.ui.components.RotaryKnob
 
 @Composable
 fun HeaderBar(
     uiState: DspUiState,
     onToggleGlobalBypass: (Boolean) -> Unit,
     onOutputGainChange: (Float) -> Unit,
+    onOpenReleaseNotes: () -> Unit,
+    hasUnreadRelease: Boolean,
+    isCheckingRelease: Boolean,
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -66,35 +67,54 @@ fun HeaderBar(
                     )
                 }
 
-                // Global Bypass Switch
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = if (uiState.isBypassed) "BYPASSED" else "ACTIVE",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = if (uiState.isBypassed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Switch(
-                        checked = !uiState.isBypassed,
-                        onCheckedChange = { isChecked ->
-                            onToggleGlobalBypass(!isChecked)
+                    BadgedBox(
+                        badge = {
+                            if (hasUnreadRelease) {
+                                Badge { Text("!") }
+                            }
                         }
-                    )
+                    ) {
+                        IconButton(
+                            onClick = onOpenReleaseNotes,
+                            enabled = !isCheckingRelease
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.NewReleases,
+                                contentDescription = "Release notes",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            text = if (uiState.isBypassed) "DSP BYPASSED" else "DSP ACTIVE",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = if (uiState.isBypassed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                        )
+                        Switch(
+                            checked = !uiState.isBypassed,
+                            onCheckedChange = { isChecked -> onToggleGlobalBypass(!isChecked) }
+                        )
+                    }
                 }
             }
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Telemetry Status Bar (Sample Rate, CPU %, Latency, Oversampling)
+            // Show configured engine values rather than simulated CPU or latency readings.
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TelemetryChip(label = "96 kHz", sub = "SR")
-                TelemetryChip(label = "3.2 ms", sub = "Latency")
-                TelemetryChip(label = "4.1%", sub = "CPU")
-                TelemetryChip(label = uiState.oversampling, sub = "Oversample")
+                TelemetryChip(label = "Local", sub = "Sources")
+                TelemetryChip(label = "Android", sub = "Playback")
+                TelemetryChip(label = "Stereo", sub = "Mix")
+                TelemetryChip(
+                    label = if (uiState.dynamics.isEnabled) "On" else "Off",
+                    sub = "Dynamics"
+                )
             }
 
             Spacer(modifier = Modifier.height(8.dp))
@@ -132,8 +152,8 @@ fun HeaderBar(
             Slider(
                 value = uiState.outputGainDb,
                 onValueChange = onOutputGainChange,
-                valueRange = -24f..12f,
-                steps = 35,
+                valueRange = -24f..0f,
+                steps = 23,
                 modifier = Modifier.fillMaxWidth()
             )
         }

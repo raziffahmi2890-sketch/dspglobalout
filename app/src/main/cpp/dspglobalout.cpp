@@ -4,6 +4,7 @@
 #include <atomic>
 #include <cmath>
 #include <algorithm>
+#include <cstddef>
 #include <memory>
 
 #define LOG_TAG "DSPGlobalOut"
@@ -35,7 +36,7 @@ public:
         oboe::AudioStreamBuilder builder;
         builder.setDirection(oboe::Direction::Output)
                 ->setPerformanceMode(oboe::PerformanceMode::LowLatency)
-                ->setSharingMode(oboe::SharingMode::Exclusive)
+                ->setSharingMode(oboe::SharingMode::Shared)
                 ->setFormat(oboe::AudioFormat::Float)
                 ->setChannelCount(oboe::ChannelCount::Stereo)
                 ->setSampleRate(48000)
@@ -74,6 +75,9 @@ public:
     // Parameter setter (thread-safe via std::atomic)
     void setBypass(bool bypass) { mBypass.store(bypass); }
     void setDynamicsEnabled(bool enabled) { mDynamicsEnabled.store(enabled); }
+    void setLimiterEnabled(bool enabled) { mLimiterEnabled.store(enabled); }
+    void setOutputMuted(bool muted) { mOutputMuted.store(muted); }
+    void setStereoBalance(float balance) { mStereoBalance.store(std::clamp(balance, -1.0f, 1.0f)); }
     void setMasterGainDb(float db) { mMasterGainDb.store(std::clamp(db, -24.0f, 6.0f)); }
     void setThresholdDb(float db) { mThresholdDb.store(std::clamp(db, -60.0f, 0.0f)); }
     void setRatio(float ratio) { mRatio.store(std::clamp(ratio, 1.0f, 20.0f)); }
@@ -82,11 +86,12 @@ public:
         updateTimeConstants();
     }
     void setReleaseMs(float ms) {
-        mReleaseMs.store(std::clamp(ms, 10.0f, 500.0f));
+        mReleaseMs.store(std::clamp(ms, 10.0f, 1000.0f));
         updateTimeConstants();
     }
-    void setCeilingDb(float db) { mCeilingDb.store(std::clamp(db, -12.0f, 0.0f)); }
-    void setMakeupGainDb(float db) { mMakeupGainDb.store(std::clamp(db, -12.0f, 12.0f)); }
+    void setCeilingDb(float db) { mCeilingDb.store(std::clamp(db, -6.0f, 0.0f)); }
+    void setLimiterReleaseMs(float ms) { mLimiterReleaseMs.store(std::clamp(ms, 5.0f, 500.0f)); }
+    void setMakeupGainDb(float db) { mMakeupGainDb.store(std::clamp(db, 0.0f, 24.0f)); }
     void setKneeDb(float db) { mKneeDb.store(std::clamp(db, 0.0f, 6.0f)); }
     void setMix(float mix) { mMix.store(std::clamp(mix, 0.0f, 1.0f)); }
 
@@ -102,36 +107,49 @@ public:
 
         auto* out = static_cast<float*>(audioData);
         const int32_t channelCount = audioStream->getChannelCount();
+        std::fill_n(
+                out,
+                static_cast<std::size_t>(numFrames) * static_cast<std::size_t>(channelCount),
+                0.0f);
 
         const bool bypass = mBypass.load();
         const bool dynEnabled = mDynamicsEnabled.load();
+        const bool limiterEnabled = mLimiterEnabled.load();
+        const bool outputMuted = mOutputMuted.load();
         const float masterLin = dbToLinear(mMasterGainDb.load());
         const float makeupLin = dbToLinear(mMakeupGainDb.load());
         const float ceilingLin = dbToLinear(mCeilingDb.load());
+        const float balance = mStereoBalance.load();
+        const float leftBalance = balance > 0.0f ? 1.0f - balance : 1.0f;
+        const float rightBalance = balance < 0.0f ? 1.0f + balance : 1.0f;
         const float thresholdDb = mThresholdDb.load();
         const float ratio = mRatio.load();
         const float kneeDb = mKneeDb.load();
         const float mix = mMix.load();
+        const float limiterReleaseSeconds = mLimiterReleaseMs.load() * 0.001f;
+        const float limiterReleaseCoeff = std::exp(
+                -1.0f / (mSampleRate * std::max(limiterReleaseSeconds, 0.001f)));
+        const float attackCoeff = mAttackCoeff.load();
+        const float releaseCoeff = mReleaseCoeff.load();
 
         float localPeakL = 0.0f;
         float localPeakR = 0.0f;
         float maxGrDb = 0.0f;
 
         for (int32_t i = 0; i < numFrames; ++i) {
-            // Pada implementasi full global out / preview, input berasal dari buffer audio.
-            // Di sini kita mengambil nilai saat ini sebagai pass-through dasar.
+            // This output-only stream has no audio source; never read uninitialized output memory.
             float inL = out[i * channelCount];
             float inR = (channelCount > 1) ? out[i * channelCount + 1] : inL;
 
-            float wetL = inL;
-            float wetR = inR;
+            float processedL = inL;
+            float processedR = inR;
 
             if (!bypass && dynEnabled) {
                 float detector = std::max(std::fabs(inL), std::fabs(inR));
                 if (detector > mEnvelope) {
-                    mEnvelope = mAttackCoeff * (mEnvelope - detector) + detector;
+                    mEnvelope = attackCoeff * (mEnvelope - detector) + detector;
                 } else {
-                    mEnvelope = mReleaseCoeff * (mEnvelope - detector) + detector;
+                    mEnvelope = releaseCoeff * (mEnvelope - detector) + detector;
                 }
 
                 float envDb = linearToDb(mEnvelope);
@@ -147,21 +165,36 @@ public:
                 }
 
                 float compGain = dbToLinear(grDb) * makeupLin;
-                wetL = inL * compGain;
-                wetR = inR * compGain;
-
-                // True-Peak Limiter (Ceiling)
-                wetL = std::clamp(wetL, -ceilingLin, ceilingLin);
-                wetR = std::clamp(wetR, -ceilingLin, ceilingLin);
+                processedL = inL * (1.0f - mix) + (inL * compGain) * mix;
+                processedR = inR * (1.0f - mix) + (inR * compGain) * mix;
 
                 if (grDb < maxGrDb) {
                     maxGrDb = grDb;
                 }
             }
 
-            // Dry/Wet Mix & Master Out Gain
-            float outL = bypass ? inL : (inL * (1.0f - mix) + wetL * mix) * masterLin;
-            float outR = bypass ? inR : (inR * (1.0f - mix) + wetR * mix) * masterLin;
+            if (!bypass && limiterEnabled) {
+                const float detector = std::max(std::fabs(processedL), std::fabs(processedR));
+                const float targetGain = detector > ceilingLin ? ceilingLin / detector : 1.0f;
+                if (targetGain < mLimiterGain) {
+                    mLimiterGain = targetGain;
+                } else {
+                    mLimiterGain = limiterReleaseCoeff * (mLimiterGain - targetGain) + targetGain;
+                }
+                processedL *= mLimiterGain;
+                processedR *= mLimiterGain;
+            } else {
+                mLimiterGain = 1.0f;
+            }
+
+            float outL = bypass ? inL : processedL * masterLin;
+            float outR = bypass ? inR : processedR * masterLin;
+            outL *= leftBalance;
+            outR *= rightBalance;
+            if (outputMuted) {
+                outL = 0.0f;
+                outR = 0.0f;
+            }
 
             out[i * channelCount] = outL;
             if (channelCount > 1) {
@@ -183,24 +216,29 @@ private:
     void updateTimeConstants() {
         float attSec = std::max(mAttackMs.load() * 0.001f, 0.0001f);
         float relSec = std::max(mReleaseMs.load() * 0.001f, 0.001f);
-        mAttackCoeff = std::exp(-1.0f / (mSampleRate * attSec));
-        mReleaseCoeff = std::exp(-1.0f / (mSampleRate * relSec));
+        mAttackCoeff.store(std::exp(-1.0f / (mSampleRate * attSec)));
+        mReleaseCoeff.store(std::exp(-1.0f / (mSampleRate * relSec)));
     }
 
     std::shared_ptr<oboe::AudioStream> mStream;
     float mSampleRate = 48000.0f;
     float mEnvelope = 0.0f;
-    float mAttackCoeff = 0.99f;
-    float mReleaseCoeff = 0.999f;
+    float mLimiterGain = 1.0f;
+    std::atomic<float> mAttackCoeff{0.99f};
+    std::atomic<float> mReleaseCoeff{0.999f};
 
     std::atomic<bool> mBypass{false};
     std::atomic<bool> mDynamicsEnabled{true};
+    std::atomic<bool> mLimiterEnabled{true};
+    std::atomic<bool> mOutputMuted{false};
+    std::atomic<float> mStereoBalance{0.0f};
     std::atomic<float> mMasterGainDb{0.0f};
     std::atomic<float> mThresholdDb{-18.0f};
     std::atomic<float> mRatio{3.2f};
     std::atomic<float> mAttackMs{12.0f};
     std::atomic<float> mReleaseMs{120.0f};
-    std::atomic<float> mCeilingDb{-0.2f};
+    std::atomic<float> mCeilingDb{-0.3f};
+    std::atomic<float> mLimiterReleaseMs{50.0f};
     std::atomic<float> mMakeupGainDb{2.0f};
     std::atomic<float> mKneeDb{1.5f};
     std::atomic<float> mMix{1.0f};
@@ -233,6 +271,26 @@ Java_com_rafaaudio_dspglobalout_DspBridge_setBypass(JNIEnv*, jobject, jboolean b
 JNIEXPORT void JNICALL
 Java_com_rafaaudio_dspglobalout_DspBridge_setDynamicsEnabled(JNIEnv*, jobject, jboolean enabled) {
     gEngine.setDynamicsEnabled(enabled == JNI_TRUE);
+}
+
+JNIEXPORT void JNICALL
+Java_com_rafaaudio_dspglobalout_DspBridge_setLimiterEnabled(JNIEnv*, jobject, jboolean enabled) {
+    gEngine.setLimiterEnabled(enabled == JNI_TRUE);
+}
+
+JNIEXPORT void JNICALL
+Java_com_rafaaudio_dspglobalout_DspBridge_setOutputMuted(JNIEnv*, jobject, jboolean muted) {
+    gEngine.setOutputMuted(muted == JNI_TRUE);
+}
+
+JNIEXPORT void JNICALL
+Java_com_rafaaudio_dspglobalout_DspBridge_setStereoBalance(JNIEnv*, jobject, jfloat balance) {
+    gEngine.setStereoBalance(balance);
+}
+
+JNIEXPORT void JNICALL
+Java_com_rafaaudio_dspglobalout_DspBridge_setLimiterReleaseMs(JNIEnv*, jobject, jfloat releaseMs) {
+    gEngine.setLimiterReleaseMs(releaseMs);
 }
 
 JNIEXPORT void JNICALL
