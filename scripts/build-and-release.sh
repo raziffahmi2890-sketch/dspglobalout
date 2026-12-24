@@ -1,96 +1,77 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Channel rilis tetap (otomatis diperbarui tiap push ke master tanpa minta tag manual)
-# Catatan: GitHub Releases secara teknis selalu menempel pada satu tag internal.
-TARGET_BRANCH="${GITHUB_REF_NAME:-master}"
-RELEASE_CHANNEL="latest"
-BUILD_DATE="$(TZ='Asia/Jakarta' date '+%Y-%m-%d %H:%M WIB' 2>/dev/null || date -u '+%Y-%m-%d %H:%M UTC')"
-SHORT_SHA="$(git rev-parse --short HEAD 2>/dev/null || echo 'unknown')"
-RELEASE_TITLE="DSP Global Out (${TARGET_BRANCH} - ${SHORT_SHA})"
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT_DIR"
 
-NOTES_FILE="$(mktemp)"
-trap 'rm -f "$NOTES_FILE"' EXIT
+echo "==> [RAFA AUDIO] Building DSP Global Out APK..."
 
-echo "Memulai auto-build branch '${TARGET_BRANCH}' (commit ${SHORT_SHA})..."
-
-if [[ ! -f ./gradlew ]]; then
-  echo "::error::File gradlew tidak ditemukan di root repository."
-  exit 1
-fi
-chmod +x ./gradlew
-
-# 1. Build Release APK
-./gradlew assembleRelease --no-daemon --stacktrace
-
-# 2. Cari APK hasil build (utamakan APK yang sudah signed)
-APK_PATH="$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' ! -name '*-unsigned.apk' 2>/dev/null | sort | head -n 1 || true)"
-if [[ -z "$APK_PATH" ]]; then
-  APK_PATH="$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*-unsigned.apk' 2>/dev/null | sort | head -n 1 || true)"
-  if [[ -z "$APK_PATH" ]]; then
-    echo "::error::Tidak ada file APK ditemukan di app/build/outputs/apk/release/"
-    exit 1
-  fi
-  echo "::warning::APK yang ditemukan masih unsigned: ${APK_PATH}"
-fi
-
-APK_NAME="$(basename "$APK_PATH")"
-echo "APK siap dipublikasikan: ${APK_PATH}"
-
-# 3. Lewati publish jika dijalankan lokal tanpa GH_TOKEN
-if [[ -z "${GH_TOKEN:-}" ]]; then
-  echo "::warning::GH_TOKEN tidak tersedia; melewati publish GitHub Release."
-  exit 0
-fi
-
-# 4. Siapkan release notes (Gemini CLI jika tersedia, fallback otomatis ke git log)
-COMMIT_LOG="$(git log -n 10 --pretty=format:'- %s (%h)' 2>/dev/null || true)"
-
-if [[ -n "${GEMINI_API_KEY:-}" ]] && command -v gemini >/dev/null 2>&1 && [[ -n "$COMMIT_LOG" ]]; then
-  PROMPT="Ringkas daftar commit berikut dalam Bahasa Indonesia untuk release notes aplikasi Android DSP Global Out (maksimal 5 poin singkat, tanpa basa-basi): ${COMMIT_LOG}"
-  if timeout 60 gemini -p "$PROMPT" > "$NOTES_FILE" 2>/dev/null && [[ -s "$NOTES_FILE" ]]; then
-    echo "Release notes berhasil dibuat dengan Gemini CLI."
-  else
-    echo "::warning::Gemini CLI gagal, timeout, atau kuota habis; menggunakan ringkasan commit otomatis."
-    : > "$NOTES_FILE"
-  fi
-fi
-
-if [[ ! -s "$NOTES_FILE" ]]; then
-  {
-    echo "### Build Otomatis DSP Global Out"
-    echo ""
-    echo "- **Branch:** \`${TARGET_BRANCH}\`"
-    echo "- **Commit:** \`${SHORT_SHA}\`"
-    echo "- **Waktu build:** ${BUILD_DATE}"
-    echo "- **File APK:** \`${APK_NAME}\`"
-    if [[ -n "$COMMIT_LOG" ]]; then
-      echo ""
-      echo "### Perubahan Terbaru"
-      echo "$COMMIT_LOG"
-    fi
-  } > "$NOTES_FILE"
-fi
-
-# 5. Publish atau perbarui rilis 'latest' (tanpa menumpuk tag versi manual)
-if gh release view "$RELEASE_CHANNEL" >/dev/null 2>&1; then
-  if git tag -f "$RELEASE_CHANNEL" HEAD && git push -f origin "refs/tags/${RELEASE_CHANNEL}"; then
-    echo "Tag internal '${RELEASE_CHANNEL}' diperbarui ke ${SHORT_SHA}."
-  else
-    echo "::warning::Gagal memindahkan tag '${RELEASE_CHANNEL}'; melanjutkan timpa file APK di rilis yang ada."
-  fi
-
-  gh release edit "$RELEASE_CHANNEL" \
-    --target "$TARGET_BRANCH" \
-    --title "$RELEASE_TITLE" \
-    --notes-file "$NOTES_FILE"
-
-  gh release upload "$RELEASE_CHANNEL" "$APK_PATH" --clobber
+if [ -f "./gradlew" ]; then
+    chmod +x ./gradlew
+    GRADLE_CMD="./gradlew"
+elif command -v gradle >/dev/null 2>&1; then
+    GRADLE_CMD="gradle"
 else
-  gh release create "$RELEASE_CHANNEL" "$APK_PATH" \
-    --target "$TARGET_BRANCH" \
-    --title "$RELEASE_TITLE" \
-    --notes-file "$NOTES_FILE"
+    echo "ERROR: gradlew maupun system gradle tidak ditemukan!" >&2
+    exit 1
 fi
 
-echo "Selesai! ${APK_NAME} sudah dipublikasikan di release '${RELEASE_CHANNEL}'."
+# Verifikasi keystore jika secret disiapkan
+if [ -n "${KEYSTORE_BASE64:-}" ]; then
+    echo "==> Decoding release keystore dari KEYSTORE_BASE64..."
+    echo "$KEYSTORE_BASE64" | base64 -d > "$ROOT_DIR/app/release.jks"
+    export KEYSTORE_PATH="release.jks"
+    export KEY_ALIAS="${KEY_ALIAS:-rafa-audio-key}"
+    if [ -z "${KEYSTORE_PASSWORD:-}" ] || [ -z "${KEY_PASSWORD:-}" ]; then
+        echo "PERINGATAN: KEYSTORE_PASSWORD atau KEY_PASSWORD kosong, build fallback ke debug signature." >&2
+    fi
+else
+    echo "==> INFO: KEYSTORE_BASE64 tidak di-set; release APK akan ditandatangani dengan debug keystore."
+fi
+
+# Build Release APK (plus fallback info)
+$GRADLE_CMD --no-daemon clean assembleRelease
+
+# Prioritaskan signed release APK, fallback ke unsigned atau debug
+APK_PATH=""
+for candidate in \
+    "app/build/outputs/apk/release/app-release.apk" \
+    "app/build/outputs/apk/release/app-release-unsigned.apk" \
+    "app/build/outputs/apk/debug/app-debug.apk"; do
+    if [ -f "$candidate" ]; then
+        APK_PATH="$candidate"
+        break
+    fi
+done
+
+if [ -z "$APK_PATH" ]; then
+    echo "ERROR: Tidak ada file APK ditemukan di app/build/outputs/apk/" >&2
+    exit 1
+fi
+
+echo "==> APK siap: $APK_PATH"
+ls -lh "$APK_PATH"
+
+# Generate changelog singkat menggunakan git log fallback
+CHANGELOG=$(git log -n 8 --pretty=format:"- %s (%h)" 2>/dev/null || echo "- Automated build DSP Global Out")
+
+# Auto-publish ke GitHub Release "latest" jika gh CLI & token tersedia
+if command -v gh >/dev/null 2>&1 && [ -n "${GITHUB_TOKEN:-}" ]; then
+    export GH_TOKEN="$GITHUB_TOKEN"
+    RELEASE_TAG="latest"
+    echo "==> Memperbarui GitHub Release tag '$RELEASE_TAG'..."
+
+    if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+        gh release upload "$RELEASE_TAG" "$APK_PATH" --clobber
+        gh release edit "$RELEASE_TAG" \
+            --title "DSP Global Out — Latest Build" \
+            --notes "$(printf '### Build Otomatis RAFA AUDIO DSP Global Out\n\n%s\n' "$CHANGELOG")"
+    else
+        gh release create "$RELEASE_TAG" "$APK_PATH" \
+            --title "DSP Global Out — Latest Build" \
+            --notes "$(printf '### Build Otomatis RAFA AUDIO DSP Global Out\n\n%s\n' "$CHANGELOG")"
+    fi
+    echo "==> Rilis '$RELEASE_TAG' berhasil dipublikasikan!"
+else
+    echo "==> Lewati upload GitHub Release (gh/GITHUB_TOKEN tidak tersedia)."
+fi

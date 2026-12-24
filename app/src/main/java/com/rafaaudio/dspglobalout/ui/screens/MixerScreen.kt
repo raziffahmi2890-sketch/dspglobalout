@@ -2,299 +2,137 @@ package com.rafaaudio.dspglobalout.ui.screens
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.VolumeUp
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.rafaaudio.dspglobalout.data.DspUiState
-import com.rafaaudio.dspglobalout.data.LocalTrackMixer
-import com.rafaaudio.dspglobalout.data.MixerTrack
-import com.rafaaudio.dspglobalout.ui.components.ModuleCard
+import com.rafaaudio.dspglobalout.data.TestSignalMode
+import com.rafaaudio.dspglobalout.ui.DspViewModel
+import com.rafaaudio.dspglobalout.ui.components.MasterMeters
 import com.rafaaudio.dspglobalout.ui.components.RotaryKnob
-import kotlinx.coroutines.delay
+import com.rafaaudio.dspglobalout.ui.components.StudioCard
+import com.rafaaudio.dspglobalout.ui.theme.StudioAmber
+import com.rafaaudio.dspglobalout.ui.theme.StudioBg
+import com.rafaaudio.dspglobalout.ui.theme.StudioBorderStrong
+import com.rafaaudio.dspglobalout.ui.theme.StudioCoral
+import com.rafaaudio.dspglobalout.ui.theme.StudioCyan
+import com.rafaaudio.dspglobalout.ui.theme.StudioEmerald
+import com.rafaaudio.dspglobalout.ui.theme.StudioTextPrimary
+import com.rafaaudio.dspglobalout.ui.theme.StudioTextSecondary
+import com.rafaaudio.dspglobalout.ui.theme.StudioViolet
 
 @Composable
 fun MixerScreen(
-    uiState: DspUiState,
-    onToggleImager: (Boolean) -> Unit,
-    onToggleTube: (Boolean) -> Unit,
-    onToggleLimiter: (Boolean) -> Unit,
-    onUpdateImager: (Float?, Float?, Float?) -> Unit,
-    onUpdateTube: (Float?, Float?, Float?, String?) -> Unit,
-    onUpdateLimiter: (Float?, Float?) -> Unit,
-    onOutputGainChange: (Float) -> Unit,
-    onStereoBalanceChange: (Float) -> Unit,
-    onToggleOutputMute: (Boolean) -> Unit,
-    trackMixer: LocalTrackMixer,
-    modifier: Modifier = Modifier
+    state: DspUiState,
+    viewModel: DspViewModel,
+    isWideLayout: Boolean
 ) {
-    val scrollState = rememberScrollState()
-    var showTubeTypes by remember { mutableStateOf(false) }
-    val audioPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenMultipleDocuments()
-    ) { uris ->
-        uris.forEach(trackMixer::addTrack)
+    val filePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.loadAndPlayAudioUri(uri)
+        }
     }
 
     Column(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(scrollState)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .verticalScroll(rememberScrollState())
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Stereo Mixer & DSP Modules", style = MaterialTheme.typography.titleMedium)
-        Text(
-            "Dynamic EQ is applied per track when supported by the device. The static EQ, imager, and tube modules do not yet process imported tracks.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Local audio tracks", style = MaterialTheme.typography.titleSmall)
-                        Text(
-                            "Import one or more audio files",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Button(onClick = { audioPicker.launch(arrayOf("audio/*")) }) {
-                        Text("Add tracks")
-                    }
-                }
-
-                trackMixer.errorMessage?.let { message ->
-                    Text(message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = trackMixer::clearError) { Text("Dismiss") }
-                }
-
-                if (trackMixer.tracks.isEmpty()) {
-                    Text(
-                        "Choose local files to start mixing.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                } else {
-                    trackMixer.tracks.forEach { track ->
-                        MixerTrackCard(track = track, mixer = trackMixer)
-                    }
-                }
-            }
+        StudioCard(modifier = Modifier.fillMaxWidth()) {
+            MasterMeters(meters = state.meters)
         }
 
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column {
-                        Text("Stereo master bus", style = MaterialTheme.typography.titleSmall)
-                        Text(
-                            "Gain, balance, and mute apply to imported tracks",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    IconButton(onClick = { onToggleOutputMute(!uiState.isOutputMuted) }) {
-                        Icon(
-                            imageVector = if (uiState.isOutputMuted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
-                            contentDescription = if (uiState.isOutputMuted) "Unmute output" else "Mute output",
-                            tint = if (uiState.isOutputMuted) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-                        )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("Master", style = MaterialTheme.typography.labelMedium)
-                    Text(
-                        String.format("%.1f dB", uiState.outputGainDb),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-                Slider(
-                    value = uiState.outputGainDb,
-                    onValueChange = onOutputGainChange,
-                    valueRange = -24f..0f,
-                    steps = 23
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("L", style = MaterialTheme.typography.labelSmall)
-                    Text(
-                        when {
-                            uiState.stereoBalance < -0.02f -> "Left ${String.format("%.0f", -uiState.stereoBalance * 100)}%"
-                            uiState.stereoBalance > 0.02f -> "Right ${String.format("%.0f", uiState.stereoBalance * 100)}%"
-                            else -> "Center"
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Text("R", style = MaterialTheme.typography.labelSmall)
-                }
-                Slider(
-                    value = uiState.stereoBalance,
-                    onValueChange = onStereoBalanceChange,
-                    valueRange = -1f..1f
-                )
+        if (isWideLayout) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                AudioSourceCard(state, viewModel, onPickFile = { filePicker.launch(arrayOf("audio/*")) }, modifier = Modifier.weight(1f))
+                MasterBusCard(state, viewModel, modifier = Modifier.weight(1f))
             }
+        } else {
+            AudioSourceCard(state, viewModel, onPickFile = { filePicker.launch(arrayOf("audio/*")) }, modifier = Modifier.fillMaxWidth())
+            MasterBusCard(state, viewModel, modifier = Modifier.fillMaxWidth())
         }
 
-        ModuleCard(
-            title = "Stereo Imager & Widener",
-            subtitle = "Stereo width and bass width parameters",
-            isEnabled = uiState.imager.isEnabled,
-            onToggle = onToggleImager
-        ) {
+        StudioCard(modifier = Modifier.fillMaxWidth()) {
+            Text(
+                "MASTER COLOR & DYNAMICS QUICK RACK",
+                style = MaterialTheme.typography.labelSmall,
+                color = StudioTextSecondary
+            )
+            Spacer(Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
                 RotaryKnob(
-                    value = uiState.imager.widthPercent,
-                    onValueChange = { onUpdateImager(it, null, null); it },
-                    valueRange = 0f..200f,
-                    label = "Width",
-                    unit = "%",
-                    modifier = Modifier.weight(1f)
+                    label = "IMAGER",
+                    value = state.imager.width,
+                    valueRange = 0f..2f,
+                    defaultValue = 1.0f,
+                    accentColor = StudioCyan,
+                    valueText = "${(state.imager.width * 100).toInt()}%",
+                    onValueChange = { v -> viewModel.updateImager { it.copy(width = v) } }
                 )
                 RotaryKnob(
-                    value = uiState.imager.bassCrossoverHz,
-                    onValueChange = { onUpdateImager(null, it, null); it },
-                    valueRange = 50f..300f,
-                    label = "X-Over",
-                    unit = "Hz",
-                    modifier = Modifier.weight(1f)
+                    label = "TUBE DRV",
+                    value = state.tube.drive,
+                    valueRange = 0f..1f,
+                    defaultValue = 0.25f,
+                    accentColor = StudioAmber,
+                    valueText = "${(state.tube.drive * 100).toInt()}%",
+                    onValueChange = { v -> viewModel.updateTube { it.copy(drive = v) } }
                 )
                 RotaryKnob(
-                    value = uiState.imager.bassWidthPercent,
-                    onValueChange = { onUpdateImager(null, null, it); it },
-                    valueRange = 0f..100f,
-                    label = "Bass Width",
-                    unit = "%",
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-
-        ModuleCard(
-            title = "Tube Saturation",
-            subtitle = "Drive, bias, wet mix, and model selection",
-            isEnabled = uiState.tube.isEnabled,
-            onToggle = onToggleTube
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly
-            ) {
-                RotaryKnob(
-                    value = uiState.tube.drive,
-                    onValueChange = { onUpdateTube(it, null, null, null); it },
-                    valueRange = 0f..100f,
-                    label = "Drive",
-                    unit = "%",
-                    modifier = Modifier.weight(1f)
+                    label = "TUBE MIX",
+                    value = state.tube.mix,
+                    valueRange = 0f..1f,
+                    defaultValue = 0.35f,
+                    accentColor = StudioAmber,
+                    valueText = "${(state.tube.mix * 100).toInt()}%",
+                    onValueChange = { v -> viewModel.updateTube { it.copy(mix = v) } }
                 )
                 RotaryKnob(
-                    value = uiState.tube.bias,
-                    onValueChange = { onUpdateTube(null, it, null, null); it },
-                    valueRange = 0f..100f,
-                    label = "Bias",
-                    unit = "%",
-                    modifier = Modifier.weight(1f)
-                )
-                RotaryKnob(
-                    value = uiState.tube.mix,
-                    onValueChange = { onUpdateTube(null, null, it, null); it },
-                    valueRange = 0f..100f,
-                    label = "Wet Mix",
-                    unit = "%",
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            Box {
-                TextButton(onClick = { showTubeTypes = true }) {
-                    Text("Tube type: ${uiState.tube.tubeType}")
-                }
-                DropdownMenu(
-                    expanded = showTubeTypes,
-                    onDismissRequest = { showTubeTypes = false }
-                ) {
-                    listOf("12AX7", "EL34", "Germanium").forEach { type ->
-                        DropdownMenuItem(
-                            text = { Text(type) },
-                            onClick = {
-                                showTubeTypes = false
-                                onUpdateTube(null, null, null, type)
-                            }
-                        )
-                    }
-                }
-            }
-        }
-
-        ModuleCard(
-            title = "Sample Peak Limiter",
-            subtitle = "Output ceiling and gain recovery",
-            isEnabled = uiState.limiter.isEnabled,
-            onToggle = onToggleLimiter
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly
-            ) {
-                RotaryKnob(
-                    value = uiState.limiter.ceilingDb,
-                    onValueChange = { onUpdateLimiter(it, null); it },
-                    valueRange = -6f..0f,
-                    label = "Ceiling",
-                    unit = "dB",
-                    modifier = Modifier.weight(1f)
-                )
-                RotaryKnob(
-                    value = uiState.limiter.releaseMs,
-                    onValueChange = { onUpdateLimiter(null, it); it },
-                    valueRange = 5f..500f,
-                    label = "Release",
-                    unit = "ms",
-                    modifier = Modifier.weight(1f)
+                    label = "CEILING",
+                    value = state.limiter.ceilingDb,
+                    valueRange = -12f..0f,
+                    defaultValue = -0.5f,
+                    accentColor = StudioCoral,
+                    valueText = String.format(java.util.Locale.US, "%.1fdB", state.limiter.ceilingDb),
+                    onValueChange = { v -> viewModel.updateLimiter { it.copy(ceilingDb = v) } }
                 )
             }
         }
@@ -302,115 +140,200 @@ fun MixerScreen(
 }
 
 @Composable
-private fun MixerTrackCard(track: MixerTrack, mixer: LocalTrackMixer) {
-    LaunchedEffect(track, track.isPlaying) {
-        while (track.isPlaying) {
-            mixer.refreshPosition(track)
-            delay(200)
-        }
-    }
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+private fun AudioSourceCard(
+    state: DspUiState,
+    viewModel: DspViewModel,
+    onPickFile: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    StudioCard(modifier = modifier) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+            Text("SUMBER AUDIO & UJI", style = MaterialTheme.typography.labelSmall, color = StudioTextSecondary)
+            Text(
+                text = if (state.testSignalEnabled) "SIGNAL ON" else if (state.isPlayingFile) "PLAYING" else "IDLE",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (state.testSignalEnabled || state.isPlayingFile) StudioEmerald else StudioTextSecondary
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedButton(
+                onClick = onPickFile,
+                modifier = Modifier.weight(1f),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = StudioCyan)
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(track.title, style = MaterialTheme.typography.titleSmall, maxLines = 1)
-                    Text(
-                        text = track.errorMessage ?: track.dynamicsErrorMessage
-                            ?: if (track.isPrepared) "Ready" else "Preparing audio…",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (track.errorMessage != null || track.dynamicsErrorMessage != null) MaterialTheme.colorScheme.error
-                        else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                IconButton(onClick = { mixer.playOrPause(track) }, enabled = track.isPrepared) {
-                    Icon(
-                        imageVector = if (track.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = if (track.isPlaying) "Pause track" else "Play track"
-                    )
-                }
-                IconButton(onClick = { mixer.removeTrack(track) }) {
-                    Icon(Icons.Rounded.Delete, contentDescription = "Remove track")
+                Icon(Icons.Rounded.UploadFile, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = state.loadedFileName ?: "Import .WAV Lokal",
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (state.isPlayingFile) {
+                Button(
+                    onClick = { viewModel.stopLocalTrack() },
+                    colors = ButtonDefaults.buttonColors(containerColor = StudioCoral, contentColor = StudioTextPrimary)
+                ) {
+                    Icon(Icons.Rounded.Stop, contentDescription = "Stop")
                 }
             }
+        }
 
-            Slider(
-                value = track.positionMs.toFloat(),
-                onValueChange = { mixer.seek(track, it.toInt()) },
-                valueRange = 0f..track.durationMs.coerceAtLeast(1).toFloat(),
-                enabled = track.isPrepared
-            )
+        Spacer(Modifier.height(10.dp))
+        Text("Generator Sinyal Audition", style = MaterialTheme.typography.bodyMedium, color = StudioTextPrimary)
+        Spacer(Modifier.height(6.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            TestSignalMode.entries.forEach { mode ->
+                FilterChip(
+                    selected = state.testSignalMode == mode,
+                    onClick = { viewModel.setTestSignalMode(mode) },
+                    label = { Text(mode.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    modifier = Modifier.weight(1f),
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = StudioCyan.copy(alpha = 0.2f),
+                        selectedLabelColor = StudioCyan
+                    )
+                )
+            }
+        }
+
+        Spacer(Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Button(
+                onClick = { viewModel.toggleTestSignal() },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (state.testSignalEnabled) StudioAmber else StudioEmerald,
+                    contentColor = StudioBg
+                )
             ) {
-                Text(
-                    "${formatTrackTime(track.positionMs)} / ${formatTrackTime(track.durationMs)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                Icon(
+                    if (state.testSignalEnabled) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                    contentDescription = null
                 )
-                Row {
-                    FilterChip(
-                        selected = track.isMuted,
-                        onClick = { mixer.toggleMute(track) },
-                        label = { Text("Mute") }
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    FilterChip(
-                        selected = track.isSolo,
-                        onClick = { mixer.toggleSolo(track) },
-                        label = { Text("Solo") }
-                    )
-                }
+                Spacer(Modifier.width(4.dp))
+                Text(if (state.testSignalEnabled) "Stop Uji" else "Uji Audio", fontWeight = FontWeight.Bold)
             }
 
-            Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                Text("Level", style = MaterialTheme.typography.labelSmall)
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    if (track.gainDb <= -59.5f) "-∞ dB" else String.format("%.1f dB", track.gainDb),
-                    style = MaterialTheme.typography.labelSmall
-                )
-            }
-            Slider(
-                value = track.gainDb,
-                onValueChange = { mixer.setTrackGain(track, it) },
-                valueRange = -60f..0f
-            )
-
-            Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                Text("L", style = MaterialTheme.typography.labelSmall)
-                Text(
-                    when {
-                        track.pan < -0.02f -> "Pan ${String.format("%.0f", -track.pan * 100)}% L"
-                        track.pan > 0.02f -> "Pan ${String.format("%.0f", track.pan * 100)}% R"
-                        else -> "Pan center"
-                    },
+                    text = String.format(java.util.Locale.US, "Level Uji: %.1f dBFS", state.testSignalLevelDb),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary
+                    color = StudioTextSecondary
                 )
-                Text("R", style = MaterialTheme.typography.labelSmall)
+                Slider(
+                    value = state.testSignalLevelDb,
+                    onValueChange = { viewModel.setTestSignalLevel(it) },
+                    valueRange = -48f..0f,
+                    colors = SliderDefaults.colors(thumbColor = StudioEmerald, activeTrackColor = StudioEmerald)
+                )
             }
-            Slider(
-                value = track.pan,
-                onValueChange = { mixer.setTrackPan(track, it) },
-                valueRange = -1f..1f
-            )
         }
     }
 }
 
-private fun formatTrackTime(milliseconds: Int): String {
-    val seconds = milliseconds.coerceAtLeast(0) / 1000
-    return "%d:%02d".format(seconds / 60, seconds % 60)
+@Composable
+private fun MasterBusCard(
+    state: DspUiState,
+    viewModel: DspViewModel,
+    modifier: Modifier = Modifier
+) {
+    StudioCard(modifier = modifier) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = StudioViolet)
+                Spacer(Modifier.width(6.dp))
+                Text("MASTER STEREO BUS", style = MaterialTheme.typography.labelSmall, color = StudioTextSecondary)
+            }
+            OutlinedButton(
+                onClick = { viewModel.toggleMasterMute() },
+                colors = ButtonDefaults.outlinedButtonColors(
+                    contentColor = if (state.masterMuted) StudioCoral else StudioTextPrimary
+                )
+            ) {
+                Icon(
+                    if (state.masterMuted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
+                    contentDescription = null
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(if (state.masterMuted) "MUTED" else "ACTIVE")
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            RotaryKnob(
+                label = "IN GAIN",
+                value = state.inputGainDb,
+                valueRange = -24f..24f,
+                defaultValue = 0f,
+                accentColor = StudioViolet,
+                valueText = String.format(java.util.Locale.US, "%+.1fdB", state.inputGainDb),
+                onValueChange = { viewModel.setInputGain(it) }
+            )
+            RotaryKnob(
+                label = "BALANCE",
+                value = state.masterBalance,
+                valueRange = -1f..1f,
+                defaultValue = 0f,
+                accentColor = StudioCyan,
+                valueText = when {
+                    state.masterBalance < -0.05f -> "L ${(-state.masterBalance * 100).toInt()}"
+                    state.masterBalance > 0.05f -> "R ${(state.masterBalance * 100).toInt()}"
+                    else -> "C"
+                },
+                onValueChange = { viewModel.setMasterBalance(it) }
+            )
+            RotaryKnob(
+                label = "MASTER",
+                value = state.outputGainDb,
+                valueRange = -48f..12f,
+                defaultValue = 0f,
+                accentColor = StudioEmerald,
+                valueText = String.format(java.util.Locale.US, "%+.1fdB", state.outputGainDb),
+                onValueChange = { viewModel.setOutputGain(it) }
+            )
+        }
+
+        Spacer(Modifier.height(8.dp))
+        Slider(
+            value = state.outputGainDb,
+            onValueChange = { viewModel.setOutputGain(it) },
+            valueRange = -48f..12f,
+            colors = SliderDefaults.colors(
+                thumbColor = StudioEmerald,
+                activeTrackColor = StudioEmerald,
+                inactiveTrackColor = StudioBorderStrong
+            )
+        )
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("-48 dB", style = MaterialTheme.typography.labelSmall, color = StudioTextSecondary)
+            Text("0 dB", style = MaterialTheme.typography.labelSmall, color = StudioCyan)
+            Text("+12 dB", style = MaterialTheme.typography.labelSmall, color = StudioCoral)
+        }
+    }
 }

@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>DSP Global Out — RAFA AUDIO UI Preview</title>
+<style>
+  :root {
+    --bg: #0A0D12;
+    --surface: #11161F;
+    --card: #161C27;
+    --border: #283244;
+    --cyan: #22D3EE;
+    --emerald: #10B981;
+    --amber: #F59E0B;
+    --coral: #EF4444;
+    --text: #F1F5F9;
+    --muted: #94A3B8;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    background: var(--bg); color: var(--text);
+    display: flex; flex-direction: column; min-height: 100vh;
+  }
+  header {
+    background: var(--surface); border-bottom: 1px solid var(--border);
+    padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  }
+  .brand h1 { margin: 0; font-size: 17px; letter-spacing: .8px; }
+  .brand span { font-size: 11px; color: var(--cyan); font-family: monospace; }
+  .controls { display: flex; align-items: center; gap: 8px; }
+  .btn {
+    border: 1px solid var(--border); background: var(--card); color: var(--text);
+    padding: 7px 14px; border-radius: 10px; cursor: pointer; font-weight: 600; font-size: 12px;
+  }
+  .btn.primary { background: var(--cyan); color: #051018; border-color: var(--cyan); }
+  .btn.on { background: var(--emerald); color: #04140d; border-color: var(--emerald); }
+  .btn.warn { border-color: var(--amber); color: var(--amber); }
+  main { flex: 1; max-width: 960px; width: 100%; margin: 0 auto; padding: 14px; }
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 14px; padding: 14px; margin-bottom: 12px;
+  }
+  .label-sm { font-size: 10px; letter-spacing: .6px; color: var(--muted); font-family: monospace; text-transform: uppercase; }
+  canvas { width: 100%; display: block; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; touch-action: none; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 12px; }
+  .chip {
+    flex: 1; min-width: 60px; padding: 8px; border-radius: 10px; text-align: center;
+    background: var(--surface); border: 1px solid var(--border); cursor: pointer; font-size: 11px; color: var(--muted);
+  }
+  .chip.active { border-color: var(--amber); color: var(--amber); background: rgba(245,158,11,.14); }
+  .chip.cyan.active { border-color: var(--cyan); color: var(--cyan); background: rgba(34,211,238,.14); }
+  input[type=range] { width: 100%; accent-color: var(--cyan); }
+  .meter-bar { height: 10px; background: var(--surface); border-radius: 4px; overflow: hidden; display: flex; gap: 2px; flex: 1; }
+  .seg { flex: 1; background: #1e2633; border-radius: 2px; }
+  .seg.g { background: var(--emerald); }
+  .seg.a { background: var(--amber); }
+  .seg.r { background: var(--coral); }
+  .preset-item {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); cursor: pointer; margin-bottom: 8px;
+  }
+  .preset-item.active { border-color: var(--cyan); }
+  .mod-item {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); margin-bottom: 8px;
+  }
+  nav {
+    position: sticky; bottom: 0; background: var(--surface); border-top: 1px solid var(--border);
+    display: flex; justify-content: space-around; padding: 8px 4px;
+  }
+  nav button {
+    background: transparent; border: none; color: var(--muted); font-size: 12px; font-weight: 600;
+    padding: 6px 14px; border-radius: 10px; cursor: pointer;
+  }
+  nav button.active { color: var(--cyan); background: rgba(34,211,238,.15); }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <h1>DSP GLOBAL OUT</h1>
+    <span>RAFA AUDIO • INTERACTIVE UI PREVIEW (48 kHz)</span>
+  </div>
+  <div class="controls">
+    <button id="bypBtn" class="btn">BYP</button>
+    <button id="pwrBtn" class="btn primary">OFF</button>
+  </div>
+</header>
+
+<main>
+  <!-- MIXER TAB -->
+  <section id="tab-mixer" class="hidden">
+    <div class="card">
+      <div class="row" style="justify-content:space-between; margin-bottom:8px;">
+        <span class="label-sm">Master Stereo Meters</span>
+        <span class="label-sm" style="color:var(--cyan)" id="lufsReadout">LUFS -60.0 | GR 0.0 dB</span>
+      </div>
+      <div class="row" style="margin-bottom:6px;"><span class="label-sm" style="width:16px">L</span><div class="meter-bar" id="meterL"></div></div>
+      <div class="row"><span class="label-sm" style="width:16px">R</span><div class="meter-bar" id="meterR"></div></div>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <div class="label-sm" style="margin-bottom:8px;">Master Stereo Bus</div>
+        <label class="label-sm">Input Gain: <span id="inGainVal">0.0 dB</span></label>
+        <input id="inGain" type="range" min="-24" max="24" step="0.5" value="0" />
+        <label class="label-sm">Output Gain: <span id="outGainVal">0.0 dB</span></label>
+        <input id="outGain" type="range" min="-48" max="12" step="0.5" value="0" />
+        <label class="label-sm">Stereo Imager: <span id="imagerVal">115%</span></label>
+        <input id="imager" type="range" min="0" max="200" step="1" value="115" />
+      </div>
+      <div class="card">
+        <div class="label-sm" style="margin-bottom:8px;">Analog Color & Peak Safety</div>
+        <label class="label-sm">Tube Drive: <span id="driveVal">25%</span></label>
+        <input id="drive" type="range" min="0" max="100" step="1" value="25" />
+        <label class="label-sm">Tube Mix: <span id="mixVal">35%</span></label>
+        <input id="mix" type="range" min="0" max="100" step="1" value="35" />
+        <label class="label-sm">Limiter Ceiling: <span id="ceilVal">-0.5 dB</span></label>
+        <input id="ceil" type="range" min="-12" max="0" step="0.1" value="-0.5" />
+      </div>
+    </div>
+  </section>
+
+  <!-- EQ TAB -->
+  <section id="tab-eq">
+    <div class="card">
+      <div class="row" style="justify-content:space-between; margin-bottom:8px;">
+        <div>
+          <div style="font-weight:700; font-size:14px;">5-BAND PARAMETRIC EQ</div>
+          <div class="label-sm">Klik atau geser node langsung di kurva</div>
+        </div>
+        <button class="btn" id="flatBtn">FLAT</button>
+      </div>
+      <canvas id="eqCanvas" width="880" height="260"></canvas>
+      <div class="row" style="justify-content:space-between; margin-top:6px;">
+        <span class="label-sm">20 Hz</span><span class="label-sm">100 Hz</span><span class="label-sm">500 Hz</span>
+        <span class="label-sm">1 kHz</span><span class="label-sm">5 kHz</span><span class="label-sm">20 kHz</span>
+      </div>
+    </div>
+    <div class="row" id="eqBandChips" style="margin-bottom:12px;"></div>
+    <div class="card">
+      <div class="label-sm" id="selectedBandLabel" style="color:var(--amber); margin-bottom:10px;">BAND 3 • MID</div>
+      <div class="grid-2">
+        <div><label class="label-sm">Gain: <span id="eqGainVal">0.0 dB</span></label><input id="eqGain" type="range" min="-18" max="18" step="0.1" value="0" /></div>
+        <div><label class="label-sm">Q Width: <span id="eqQVal">1.00</span></label><input id="eqQ" type="range" min="0.25" max="10" step="0.05" value="1" /></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- DYN TAB -->
+  <section id="tab-dyn" class="hidden">
+    <div class="row" id="compChips" style="margin-bottom:12px;"></div>
+    <div class="grid-2">
+      <div class="card">
+        <div class="label-sm" style="margin-bottom:8px; color:var(--cyan);" id="compTitle">4-BAND COMP • LOW</div>
+        <canvas id="dynCanvas" width="420" height="220"></canvas>
+      </div>
+      <div class="card">
+        <label class="label-sm">Threshold: <span id="cThreshVal">-20 dB</span></label>
+        <input id="cThresh" type="range" min="-48" max="0" step="1" value="-20" />
+        <label class="label-sm">Ratio: <span id="cRatioVal">3.0:1</span></label>
+        <input id="cRatio" type="range" min="1" max="20" step="0.5" value="3" />
+        <label class="label-sm">Knee: <span id="cKneeVal">4.0 dB</span></label>
+        <input id="cKnee" type="range" min="0" max="12" step="0.5" value="4" />
+        <label class="label-sm">Makeup: <span id="cMakeVal">0.0 dB</span></label>
+        <input id="cMake" type="range" min="-12" max="18" step="0.5" value="0" />
+      </div>
+    </div>
+  </section>
+
+  <!-- PRESETS TAB -->
+  <section id="tab-presets" class="hidden">
+    <div class="card"><div style="font-weight:700;">PRESET FACTORY RAFA AUDIO</div></div>
+    <div id="presetList"></div>
+  </section>
+
+  <!-- ROUTING TAB -->
+  <section id="tab-routing" class="hidden">
+    <div class="card" style="border-color:rgba(34,211,238,.5);">
+      <div class="label-sm">Rantai Sinyal Audio (Real-Time Oboe C++17)</div>
+      <div id="chainText" style="font-family:monospace; color:var(--cyan); margin-top:6px; font-size:12px;"></div>
+    </div>
+    <div id="routingList"></div>
+  </section>
+</main>
+
+<nav>
+  <button data-tab="mixer">Mixer</button>
+  <button data-tab="eq" class="active">EQ</button>
+  <button data-tab="dyn">Dyn</button>
+  <button data-tab="presets">Presets</button>
+  <button data-tab="routing">Routing</button>
+</nav>
+
+<script>
+const MIN_F = 20, MAX_F = 20000;
+let engineOn = false, bypass = false;
+let selectedBand = 2, selectedComp = 0, activePreset = "Flat Reference";
+
+const eqBands = [
+  { label: "SUB", freq: 65, gain: 0, q: 0.71, type: "LS" },
+  { label: "LOW", freq: 250, gain: 0, q: 1.0, type: "PK" },
+  { label: "MID", freq: 1000, gain: 0, q: 1.0, type: "PK" },
+  { label: "PRES", freq: 3500, gain: 0, q: 1.2, type: "PK" },
+  { label: "AIR", freq: 11000, gain: 0, q: 0.71, type: "HS" }
+];
+const compBands = [
+  { name: "LOW", thresh: -20, ratio: 3.0, knee: 4, makeup: 0 },
+  { name: "L-MID", thresh: -18, ratio: 2.5, knee: 4, makeup: 0 },
+  { name: "H-MID", thresh: -17, ratio: 2.8, knee: 4, makeup: 0.5 },
+  { name: "HIGH", thresh: -19, ratio: 2.2, knee: 3, makeup: 0.5 }
+];
+const presets = [
+  { name: "Flat Reference", cat: "Studio", gains: [0,0,0,0,0] },
+  { name: "Live Karaoke Vocal", cat: "Vocal", gains: [-1.5,-2.5,1.5,3.0,2.5] },
+  { name: "Bass Boost Cek Sound", cat: "Live PA", gains: [5.5,1.5,-1.5,2.0,3.5] },
+  { name: "Broadcast Loudness", cat: "Stream", gains: [1.5,-1.0,0.5,2.0,2.0] },
+  { name: "Warm Tube Master", cat: "Mastering", gains: [2.0,1.0,-0.5,0.5,1.5] },
+  { name: "Podcast Clear", cat: "Vocal", gains: [-3.0,1.0,-1.5,3.0,1.5] }
+];
+let modules = ["5-Band EQ", "4-Band Comp", "Tube Sat", "Imager", "Limiter"];
+
+const logPos = f => Math.min(1, Math.max(0, (Math.log(Math.max(f, MIN_F)) - Math.log(MIN_F)) / (Math.log(MAX_F) - Math.log(MIN_F))));
+const posToFreq = p => MIN_F * Math.pow(MAX_F / MIN_F, Math.min(1, Math.max(0, p)));
+
+function biquadMagDb(freq, band, sr = 48000) {
+  if (Math.abs(band.gain) < 0.01) return 0;
+  const w0 = 2 * Math.PI * band.freq / sr, w = 2 * Math.PI * freq / sr;
+  const sn = Math.sin(w0), cs = Math.cos(w0), alpha = sn / (2 * band.q);
+  const A = Math.pow(10, band.gain / 40);
+  let rb0, rb1, rb2, ra0, ra1, ra2;
+  if (band.type === "LS") {
+    const beta = Math.sqrt(A) / band.q;
+    rb0 = A*((A+1)-(A-1)*cs+beta*sn); rb1 = 2*A*((A-1)-(A+1)*cs); rb2 = A*((A+1)-(A-1)*cs-beta*sn);
+    ra0 = (A+1)+(A-1)*cs+beta*sn; ra1 = -2*((A-1)+(A+1)*cs); ra2 = (A+1)+(A-1)*cs-beta*sn;
+  } else if (band.type === "HS") {
+    const beta = Math.sqrt(A) / band.q;
+    rb0 = A*((A+1)+(A-1)*cs+beta*sn); rb1 = -2*A*((A-1)+(A+1)*cs); rb2 = A*((A+1)+(A-1)*cs-beta*sn);
+    ra0 = (A+1)-(A-1)*cs+beta*sn; ra1 = 2*((A-1)-(A+1)*cs); ra2 = (A+1)-(A-1)*cs-beta*sn;
+  } else {
+    rb0 = 1 + alpha*A; rb1 = -2*cs; rb2 = 1 - alpha*A;
+    ra0 = 1 + alpha/A; ra1 = -2*cs; ra2 = 1 - alpha/A;
+  }
+  const b0=rb0/ra0, b1=rb1/ra0, b2=rb2/ra0, a1=ra1/ra0, a2=ra2/ra0;
+  const cw=Math.cos(w), c2=Math.cos(2*w), sw=Math.sin(w), s2=Math.sin(2*w);
+  const num = (b0+b1*cw+b2*c2)**2 + (b1*sw+b2*s2)**2;
+  const den = Math.max((1+a1*cw+a2*c2)**2 + (a1*sw+a2*s2)**2, 1e-18);
+  return 10 * Math.log10(num / den);
+}
+
+function drawEq() {
+  const cv = document.getElementById("eqCanvas"), ctx = cv.getContext("2d");
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  [30,60,100,250,500,1000,2500,5000,10000,16000].forEach(hz => {
+    const x = logPos(hz) * W; ctx.strokeStyle = "#202a3a"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,H); ctx.stroke();
+  });
+  [-12,-6,0,6,12].forEach(db => {
+    const y = ((18 - db) / 36) * H; ctx.strokeStyle = db===0 ? "rgba(34,211,238,.35)" : "#202a3a";
+    ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke();
+  });
+  ctx.beginPath();
+  for (let i=0; i<=140; i++) {
+    const p = i/140, f = posToFreq(p);
+    const db = Math.max(-18, Math.min(18, eqBands.reduce((s,b)=>s+biquadMagDb(f,b), 0)));
+    const x = p*W, y = ((18-db)/36)*H;
+    i===0 ? ctx.moveTo(x,y) : ctx.lineTo(x,y);
+  }
+  ctx.strokeStyle = "#22D3EE"; ctx.lineWidth = 3; ctx.stroke();
+  eqBands.forEach((b, i) => {
+    const x = logPos(b.freq)*W, y = ((18-b.gain)/36)*H;
+    ctx.beginPath(); ctx.arc(x, y, i===selectedBand ? 10 : 7, 0, Math.PI*2);
+    ctx.fillStyle = "#11161F"; ctx.fill();
+    ctx.strokeStyle = i===selectedBand ? "#F59E0B" : "#10B981"; ctx.lineWidth = 3; ctx.stroke();
+  });
+}
+
+function drawDyn() {
+  const cv = document.getElementById("dynCanvas"), ctx = cv.getContext("2d");
+  const W = cv.width, H = cv.height, b = compBands[selectedComp];
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = "rgba(255,255,255,.2)"; ctx.setLineDash([5,5]);
+  ctx.beginPath(); ctx.moveTo(0,H); ctx.lineTo(W,0); ctx.stroke(); ctx.setLineDash([]);
+  ctx.beginPath();
+  for (let i=0; i<=60; i++) {
+    const inDb = -60 + i, diff = inDb - b.thresh, slope = 1 - 1/b.ratio;
+    let gr = 0;
+    if (b.knee>0 && Math.abs(diff)<b.knee/2) { const x=diff+b.knee/2; gr=-slope*x*x/(2*b.knee); }
+    else if (diff>=b.knee/2) gr = -slope*diff;
+    const outDb = Math.max(-60, Math.min(0, inDb + gr + b.makeup));
+    const x = ((inDb+60)/60)*W, y = H - ((outDb+60)/60)*H;
+    i===0 ? ctx.moveTo(x,y) : ctx.lineTo(x,y);
+  }
+  ctx.strokeStyle = "#22D3EE"; ctx.lineWidth = 3; ctx.stroke();
+}
+
+function renderEqControls() {
+  const chips = document.getElementById("eqBandChips"); chips.innerHTML = "";
+  eqBands.forEach((b, i) => {
+    const d = document.createElement("div");
+    d.className = "chip" + (i===selectedBand ? " active" : "");
+    d.innerHTML = `<b>${b.label}</b><br>${b.freq>=1000?(b.freq/1000).toFixed(2)+'k':Math.round(b.freq)} Hz`;
+    d.onclick = () => { selectedBand = i; syncBandUI(); };
+    chips.appendChild(d);
+  });
+  const cur = eqBands[selectedBand];
+  document.getElementById("selectedBandLabel").textContent = `BAND ${selectedBand+1} • ${cur.label} (${cur.type})`;
+  document.getElementById("eqGain").value = cur.gain;
+  document.getElementById("eqGainVal").textContent = `${cur.gain>=0?'+':''}${cur.gain.toFixed(1)} dB`;
+  document.getElementById("eqQ").value = cur.q;
+  document.getElementById("eqQVal").textContent = cur.q.toFixed(2);
+  drawEq();
+}
+function syncBandUI() { renderEqControls(); }
+
+const eqCv = document.getElementById("eqCanvas");
+let dragging = false;
+function handleEqPointer(e) {
+  const rect = eqCv.getBoundingClientRect();
+  const px = (e.clientX - rect.left) / rect.width;
+  const py = (e.clientY - rect.top) / rect.height;
+  eqBands[selectedBand].freq = posToFreq(px);
+  eqBands[selectedBand].gain = Math.max(-18, Math.min(18, (0.5 - py) * 36));
+  renderEqControls();
+}
+eqCv.addEventListener("pointerdown", e => { dragging = true; handleEqPointer(e); });
+window.addEventListener("pointermove", e => { if (dragging) handleEqPointer(e); });
+window.addEventListener("pointerup", () => dragging = false);
+
+document.getElementById("eqGain").oninput = e => { eqBands[selectedBand].gain = +e.target.value; renderEqControls(); };
+document.getElementById("eqQ").oninput = e => { eqBands[selectedBand].q = +e.target.value; renderEqControls(); };
+document.getElementById("flatBtn").onclick = () => { eqBands.forEach(b=>b.gain=0); renderEqControls(); };
+
+function renderCompControls() {
+  const chips = document.getElementById("compChips"); chips.innerHTML = "";
+  compBands.forEach((b, i) => {
+    const d = document.createElement("div"); d.className = "chip cyan" + (i===selectedComp ? " active" : "");
+    d.textContent = b.name; d.onclick = () => { selectedComp = i; renderCompControls(); };
+    chips.appendChild(d);
+  });
+  const c = compBands[selectedComp];
+  document.getElementById("compTitle").textContent = `4-BAND COMP • ${c.name}`;
+  document.getElementById("cThresh").value = c.thresh; document.getElementById("cThreshVal").textContent = c.thresh+" dB";
+  document.getElementById("cRatio").value = c.ratio; document.getElementById("cRatioVal").textContent = c.ratio.toFixed(1)+":1";
+  document.getElementById("cKnee").value = c.knee; document.getElementById("cKneeVal").textContent = c.knee.toFixed(1)+" dB";
+  document.getElementById("cMake").value = c.makeup; document.getElementById("cMakeVal").textContent = c.makeup.toFixed(1)+" dB";
+  drawDyn();
+}
+["cThresh","cRatio","cKnee","cMake"].forEach(id => {
+  document.getElementById(id).oninput = e => {
+    const c = compBands[selectedComp];
+    if (id==="cThresh") c.thresh=+e.target.value;
+    if (id==="cRatio") c.ratio=+e.target.value;
+    if (id==="cKnee") c.knee=+e.target.value;
+    if (id==="cMake") c.makeup=+e.target.value;
+    renderCompControls();
+  };
+});
+
+function renderPresets() {
+  const box = document.getElementById("presetList"); box.innerHTML = "";
+  presets.forEach(p => {
+    const el = document.createElement("div"); el.className = "preset-item" + (p.name===activePreset?" active":"");
+    el.innerHTML = `<div><b>${p.name}</b><div class="label-sm">${p.cat} • Factory RAFA</div></div><span style="color:var(--emerald)">${p.name===activePreset?"AKTIF":""}</span>`;
+    el.onclick = () => { activePreset = p.name; p.gains.forEach((g,i)=>eqBands[i].gain=g); renderPresets(); renderEqControls(); };
+    box.appendChild(el);
+  });
+}
+
+function renderRouting() {
+  document.getElementById("chainText").textContent = "Input / WAV / System → " + modules.join(" → ") + " → Output DAC/BT";
+  const box = document.getElementById("routingList"); box.innerHTML = "";
+  modules.forEach((m, i) => {
+    const el = document.createElement("div"); el.className = "mod-item";
+    el.innerHTML = `<div><b style="color:var(--amber)">${i+1}.</b> <b>${m}</b></div>
+      <div class="row">
+        <button class="btn" onclick="moveMod(${i},-1)">↑</button>
+        <button class="btn" onclick="moveMod(${i},1)">↓</button>
+      </div>`;
+    box.appendChild(el);
+  });
+}
+window.moveMod = (i, d) => {
+  const t = i + d; if (t < 0 || t >= modules.length) return;
+  [modules[i], modules[t]] = [modules[t], modules[i]]; renderRouting();
+};
+
+// Meters animation
+function buildMeterSegs(id) {
+  const el = document.getElementById(id); el.innerHTML = "";
+  for (let i=0;i<24;i++) { const s = document.createElement("div"); s.className="seg"; el.appendChild(s); }
+}
+buildMeterSegs("meterL"); buildMeterSegs("meterR");
+setInterval(() => {
+  const l = engineOn ? (0.45 + Math.random()*0.48) : 0;
+  const r = engineOn ? (0.42 + Math.random()*0.50) : 0;
+  ["meterL","meterR"].forEach((id, ch) => {
+    const v = ch===0?l:r, segs = document.getElementById(id).children;
+    for (let i=0;i<24;i++) segs[i].className = "seg" + (i < Math.floor(v*24) ? (i>=21?" r":i>=17?" a":" g") : "");
+  });
+  document.getElementById("lufsReadout").textContent = engineOn ? `LUFS ${(-14 - Math.random()*3).toFixed(1)} | GR ${(-Math.random()*3.2).toFixed(1)} dB` : "LUFS -60.0 | GR 0.0 dB";
+}, 110);
+
+["inGain","outGain","imager","drive","mix","ceil"].forEach(id => {
+  document.getElementById(id).oninput = e => {
+    const v = +e.target.value;
+    if (id==="inGain") document.getElementById("inGainVal").textContent = v.toFixed(1)+" dB";
+    if (id==="outGain") document.getElementById("outGainVal").textContent = v.toFixed(1)+" dB";
+    if (id==="imager") document.getElementById("imagerVal").textContent = v+"%";
+    if (id==="drive") document.getElementById("driveVal").textContent = v+"%";
+    if (id==="mix") document.getElementById("mixVal").textContent = v+"%";
+    if (id==="ceil") document.getElementById("ceilVal").textContent = v.toFixed(1)+" dB";
+  };
+});
+
+document.getElementById("pwrBtn").onclick = e => {
+  engineOn = !engineOn; e.target.textContent = engineOn ? "ON" : "OFF";
+  e.target.className = "btn " + (engineOn ? "on" : "primary");
+};
+document.getElementById("bypBtn").onclick = e => {
+  bypass = !bypass; e.target.textContent = bypass ? "BYP ON" : "BYP";
+  e.target.className = "btn" + (bypass ? " warn" : "");
+};
+
+document.querySelectorAll("nav button").forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll("nav button").forEach(b=>b.classList.remove("active"));
+    btn.classList.add("active");
+    const target = btn.dataset.tab;
+    ["mixer","eq","dyn","presets","routing"].forEach(t => {
+      document.getElementById("tab-"+t).classList.toggle("hidden", t !== target);
+    });
+    if (target==="eq") drawEq();
+    if (target==="dyn") drawDyn();
+  };
+});
+
+renderEqControls(); renderCompControls(); renderPresets(); renderRouting();
+</script>
+</body>
+</html>

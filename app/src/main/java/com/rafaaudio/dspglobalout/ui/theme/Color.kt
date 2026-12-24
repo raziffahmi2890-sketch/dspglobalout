@@ -2,24 +2,20 @@ package com.rafaaudio.dspglobalout.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Audiophile Dark Theme Colors
-val AudiophileBackground = Color(0xFF101317)
-val AudiophileSurface = Color(0xFF171B20)
-val AudiophileSurfaceVariant = Color(0xFF232930)
-val AudiophilePrimary = Color(0xFF55C9DC)
-val AudiophilePrimaryVariant = Color(0xFF267F8E)
-val AudiophileSecondary = Color(0xFF49C6A0)
-val AudiophileTertiary = Color(0xFFFFBB45)
-val AudiophileOnBackground = Color(0xFFE6E9ED)
-val AudiophileOnSurface = Color(0xFFE6E9ED)
-val AudiophileOnPrimary = Color(0xFF071316)
-val AudiophileOnSecondary = Color(0xFF071510)
+val StudioBg = Color(0xFF0A0D12)
+val StudioSurface = Color(0xFF11161F)
+val StudioCard = Color(0xFF161C27)
+val StudioCardElevated = Color(0xFF1C2433)
+val StudioBorder = Color(0xFF283244)
+val StudioBorderStrong = Color(0xFF374763)
 
-// Legacy Fallbacks
-val Purple80 = Color(0xFFD0BCFF)
-val PurpleGrey80 = Color(0xFFCCC2DC)
-val Pink80 = Color(0xFFEFB8C8)
+val StudioCyan = Color(0xFF22D3EE)
+val StudioCyanDim = Color(0xFF0E7490)
+val StudioEmerald = Color(0xFF10B981)
+val StudioAmber = Color(0xFFF59E0B)
+val StudioCoral = Color(0xFFEF4444)
+val StudioViolet = Color(0xFF818CF8)
 
-val Purple40 = Color(0xFF6650a4)
-val PurpleGrey40 = Color(0xFF625b71)
-val Pink40 = Color(0xFF7D5260)
+val StudioTextPrimary = Color(0xFFF1F5F9)
+val StudioTextSecondary = Color(0xFF94A3B8)
+val StudioTextMuted = Color(0xFF64748B)

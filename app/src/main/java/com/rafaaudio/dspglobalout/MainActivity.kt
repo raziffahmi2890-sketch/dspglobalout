@@ -1,397 +1,275 @@
 package com.rafaaudio.dspglobalout
 
+import android.Manifest
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AltRoute
+import androidx.compose.material.icons.rounded.Bookmarks
+import androidx.compose.material.icons.rounded.Compress
+import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.*
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import com.rafaaudio.dspglobalout.data.DynamicEqBand
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.rafaaudio.dspglobalout.data.DspUiState
-import com.rafaaudio.dspglobalout.data.EqParams
-import com.rafaaudio.dspglobalout.data.LocalTrackMixer
-import com.rafaaudio.dspglobalout.data.PresetRepository
-import com.rafaaudio.dspglobalout.data.ReleaseNotes
-import com.rafaaudio.dspglobalout.data.ReleaseNotesRepository
-import com.rafaaudio.dspglobalout.data.moveRoutingModule
-import com.rafaaudio.dspglobalout.data.withEqBand
-import com.rafaaudio.dspglobalout.data.withDynamicEqBand
-import com.rafaaudio.dspglobalout.ui.components.ReleaseNotesDialog
-import com.rafaaudio.dspglobalout.ui.screens.MainScreen
-import com.rafaaudio.dspglobalout.ui.theme.AudiophileBackground
-import com.rafaaudio.dspglobalout.ui.theme.DspglobaloutTheme
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlin.math.log10
+import com.rafaaudio.dspglobalout.ui.DspViewModel
+import com.rafaaudio.dspglobalout.ui.components.MasterMeters
+import com.rafaaudio.dspglobalout.ui.screens.DynamicsScreen
+import com.rafaaudio.dspglobalout.ui.screens.EqScreen
+import com.rafaaudio.dspglobalout.ui.screens.MixerScreen
+import com.rafaaudio.dspglobalout.ui.screens.PresetsScreen
+import com.rafaaudio.dspglobalout.ui.screens.RoutingScreen
+import com.rafaaudio.dspglobalout.ui.theme.DSPGlobalOutTheme
+import com.rafaaudio.dspglobalout.ui.theme.StudioAmber
+import com.rafaaudio.dspglobalout.ui.theme.StudioBg
+import com.rafaaudio.dspglobalout.ui.theme.StudioBorder
+import com.rafaaudio.dspglobalout.ui.theme.StudioCyan
+import com.rafaaudio.dspglobalout.ui.theme.StudioEmerald
+import com.rafaaudio.dspglobalout.ui.theme.StudioSurface
+import com.rafaaudio.dspglobalout.ui.theme.StudioTextPrimary
+import com.rafaaudio.dspglobalout.ui.theme.StudioTextSecondary
 
-object DspBridge {
-    private var isLoaded = false
-
-    init {
-        try {
-            System.loadLibrary("dspglobalout")
-            isLoaded = true
-        } catch (_: UnsatisfiedLinkError) {
-            isLoaded = false
-        }
-    }
-
-    external fun startEngine(): Boolean
-    external fun stopEngine()
-    external fun setBypass(bypass: Boolean)
-    external fun setDynamicsEnabled(enabled: Boolean)
-    external fun setLimiterEnabled(enabled: Boolean)
-    external fun setOutputMuted(muted: Boolean)
-    external fun setStereoBalance(balance: Float)
-    external fun setLimiterReleaseMs(releaseMs: Float)
-    external fun setMasterGainDb(db: Float)
-    external fun setDynamicsParams(
-        thresholdDb: Float,
-        ratio: Float,
-        attackMs: Float,
-        releaseMs: Float,
-        ceilingDb: Float,
-        makeupGainDb: Float,
-        kneeDb: Float,
-        mix: Float
-    )
-    external fun getPeakLeft(): Float
-    external fun getPeakRight(): Float
-    external fun getGainReductionDb(): Float
-
-    fun safeStart(): Boolean = if (isLoaded) try {
-        startEngine()
-    } catch (_: UnsatisfiedLinkError) {
-        false
-    } else {
-        false
-    }
-
-    fun safeStop() {
-        if (isLoaded) try {
-            stopEngine()
-        } catch (_: UnsatisfiedLinkError) {
-        }
-    }
-
-    fun safeSetBypass(bypass: Boolean) {
-        if (isLoaded) try {
-            setBypass(bypass)
-        } catch (_: UnsatisfiedLinkError) {
-        }
-    }
-
-    fun safeSetDynamicsEnabled(enabled: Boolean) {
-        if (isLoaded) try {
-            setDynamicsEnabled(enabled)
-        } catch (_: UnsatisfiedLinkError) {
-        }
-    }
-
-    fun safeSetLimiterEnabled(enabled: Boolean) {
-        if (isLoaded) try {
-            setLimiterEnabled(enabled)
-        } catch (_: UnsatisfiedLinkError) {
-        }
-    }
-
-    fun safeSetOutputMuted(muted: Boolean) {
-        if (isLoaded) try {
-            setOutputMuted(muted)
-        } catch (_: UnsatisfiedLinkError) {
-        }
-    }
-
-    fun safeSetStereoBalance(balance: Float) {
-        if (isLoaded) try {
-            setStereoBalance(balance)
-        } catch (_: UnsatisfiedLinkError) {
-        }
-    }
-
-    fun safeSetLimiterReleaseMs(releaseMs: Float) {
-        if (isLoaded) try {
-            setLimiterReleaseMs(releaseMs)
-        } catch (_: UnsatisfiedLinkError) {
-        }
-    }
-
-    fun safeSetMasterGain(db: Float) {
-        if (isLoaded) try {
-            setMasterGainDb(db)
-        } catch (_: UnsatisfiedLinkError) {
-        }
-    }
-
-    fun safeSetParams(
-        thresholdDb: Float,
-        ratio: Float,
-        attackMs: Float,
-        releaseMs: Float,
-        ceilingDb: Float,
-        makeupGainDb: Float,
-        kneeDb: Float,
-        mix: Float
-    ) {
-        if (isLoaded) try {
-            setDynamicsParams(
-                thresholdDb,
-                ratio,
-                attackMs,
-                releaseMs,
-                ceilingDb,
-                makeupGainDb,
-                kneeDb,
-                mix
-            )
-        } catch (_: UnsatisfiedLinkError) {
-        }
-    }
-
-    fun safePeakL(): Float = if (isLoaded) getPeakLeft() else 0f
-    fun safePeakR(): Float = if (isLoaded) getPeakRight() else 0f
-    fun safeGrDb(): Float = if (isLoaded) getGainReductionDb() else 0f
+enum class DspTab(val label: String, val icon: ImageVector) {
+    MIXER("Mixer", Icons.Rounded.Tune),
+    EQ("EQ", Icons.Rounded.Equalizer),
+    DYN("Dyn", Icons.Rounded.Compress),
+    PRESETS("Presets", Icons.Rounded.Bookmarks),
+    ROUTING("Routing", Icons.Rounded.AltRoute)
 }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        DspBridge.safeStart()
+        enableEdgeToEdge()
         setContent {
-            DspglobaloutTheme {
-                Surface(color = AudiophileBackground) {
-                    DspGlobalOutScreen()
-                }
+            DSPGlobalOutTheme {
+                DspGlobalOutApp()
             }
         }
-    }
-
-    override fun onDestroy() {
-        DspBridge.safeStop()
-        super.onDestroy()
     }
 }
 
 @Composable
-fun DspGlobalOutScreen() {
+fun DspGlobalOutApp(viewModel: DspViewModel = viewModel()) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    var activeTab by rememberSaveable { mutableStateOf(DspTab.EQ) }
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { _ ->
+        viewModel.toggleEngine()
+    }
+
+    LaunchedEffect(state.statusMessage) {
+        val msg = state.statusMessage
+        if (!msg.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(msg)
+            viewModel.clearStatusMessage()
+        }
+    }
+
+    fun requestStartStopEngine(context: Context) {
+        if (!state.engineRunning && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context, Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                return
+            }
+        }
+        viewModel.toggleEngine()
+    }
+
     val context = LocalContext.current
-    val trackMixer = remember(context) { LocalTrackMixer(context) }
-    DisposableEffect(trackMixer) {
-        onDispose { trackMixer.releaseAll() }
-    }
 
-    val initialPreset = remember {
-        PresetRepository.defaultPresets.first { it.id == "transparent" }
-    }
-    var uiState by remember {
-        mutableStateOf(
-            DspUiState(
-                dynamics = initialPreset.dynamics,
-                eq = initialPreset.eq,
-                imager = initialPreset.imager,
-                tube = initialPreset.tube,
-                limiter = initialPreset.limiter,
-                activePreset = initialPreset.name
-            )
-        )
-    }
-
-    val releaseRepository = remember { ReleaseNotesRepository() }
-    val releasePreferences = remember(context) {
-        context.getSharedPreferences("release_notes", Context.MODE_PRIVATE)
-    }
-    val coroutineScope = rememberCoroutineScope()
-    var releaseNotes by remember { mutableStateOf<ReleaseNotes?>(null) }
-    var releaseNotesLoading by remember { mutableStateOf(false) }
-    var releaseNotesError by remember { mutableStateOf<String?>(null) }
-    var showReleaseNotes by remember { mutableStateOf(false) }
-    var hasUnreadRelease by remember { mutableStateOf(false) }
-
-    fun refreshReleaseNotes() {
-        if (releaseNotesLoading) return
-        coroutineScope.launch {
-            releaseNotesLoading = true
-            releaseNotesError = null
-            try {
-                val latestRelease = releaseRepository.fetchLatestRelease()
-                releaseNotes = latestRelease
-                if (latestRelease != null &&
-                    releasePreferences.getString("last_seen_tag", null) != latestRelease.tagName
-                ) {
-                    hasUnreadRelease = true
-                    showReleaseNotes = true
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                releaseNotesError = error.message ?: "Periksa koneksi internet Anda."
-            } finally {
-                releaseNotesLoading = false
-            }
-        }
-    }
-
-    fun dismissReleaseNotes() {
-        releaseNotes?.let { notes ->
-            releasePreferences.edit().putString("last_seen_tag", notes.tagName).apply()
-        }
-        hasUnreadRelease = false
-        showReleaseNotes = false
-    }
-
-    LaunchedEffect(Unit) { refreshReleaseNotes() }
-
-    LaunchedEffect(uiState.isBypassed) {
-        DspBridge.safeSetBypass(uiState.isBypassed)
-    }
-    LaunchedEffect(uiState.dynamics, uiState.isBypassed) {
-        trackMixer.setDynamics(
-            uiState.dynamics.copy(isEnabled = uiState.dynamics.isEnabled && !uiState.isBypassed)
-        )
-    }
-    LaunchedEffect(uiState.limiter) {
-        DspBridge.safeSetLimiterEnabled(uiState.limiter.isEnabled)
-        DspBridge.safeSetLimiterReleaseMs(uiState.limiter.releaseMs)
-    }
-    LaunchedEffect(uiState.outputGainDb) {
-        DspBridge.safeSetMasterGain(uiState.outputGainDb)
-    }
-    LaunchedEffect(uiState.stereoBalance) {
-        DspBridge.safeSetStereoBalance(uiState.stereoBalance)
-    }
-    LaunchedEffect(uiState.isOutputMuted) {
-        DspBridge.safeSetOutputMuted(uiState.isOutputMuted)
-    }
-    LaunchedEffect(uiState.outputGainDb, uiState.stereoBalance, uiState.isOutputMuted) {
-        trackMixer.setMaster(
-            gainDb = uiState.outputGainDb,
-            balance = uiState.stereoBalance,
-            muted = uiState.isOutputMuted
-        )
-    }
-
-    LaunchedEffect(Unit) {
-        while (true) {
-            val left = DspBridge.safePeakL().coerceIn(0f, 1f)
-            val right = DspBridge.safePeakR().coerceIn(0f, 1f)
-            val gainReduction = kotlin.math.abs(DspBridge.safeGrDb())
-            fun toDb(level: Float) =
-                if (level <= 0.001f) -60f else (20f * log10(level)).coerceIn(-60f, 6f)
-
-            uiState = uiState.copy(
-                meters = uiState.meters.copy(
-                    outputLfs = toDb(left),
-                    outputRfs = toDb(right),
-                    peakL = toDb(left),
-                    peakR = toDb(right),
-                    gainReductionDb = gainReduction,
-                    samplePeakMax = maxOf(toDb(left), toDb(right))
-                )
-            )
-            delay(40)
-        }
-    }
-
-    if (showReleaseNotes) {
-        ReleaseNotesDialog(
-            releaseNotes = releaseNotes,
-            isLoading = releaseNotesLoading,
-            error = releaseNotesError,
-            onRetry = ::refreshReleaseNotes,
-            onOpenRelease = {
-                releaseNotes?.let { notes ->
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(notes.url)))
-                }
-            },
-            onDismiss = ::dismissReleaseNotes
-        )
-    }
-
-    MainScreen(
-        uiState = uiState,
-        availablePresets = PresetRepository.defaultPresets,
-        onToggleGlobalBypass = { uiState = uiState.copy(isBypassed = it) },
-        onOutputGainChange = { uiState = uiState.copy(outputGainDb = it) },
-        onToggleDynamics = { enabled ->
-            uiState = uiState.copy(dynamics = uiState.dynamics.copy(isEnabled = enabled))
-        },
-        onToggleEq = { enabled ->
-            uiState = uiState.copy(eq = uiState.eq.copy(isEnabled = enabled))
-        },
-        onToggleImager = { enabled ->
-            uiState = uiState.copy(imager = uiState.imager.copy(isEnabled = enabled))
-        },
-        onToggleTube = { enabled ->
-            uiState = uiState.copy(tube = uiState.tube.copy(isEnabled = enabled))
-        },
-        onToggleLimiter = { enabled ->
-            uiState = uiState.copy(limiter = uiState.limiter.copy(isEnabled = enabled))
-        },
-        onMoveRoutingModule = { id, offset ->
-            uiState = uiState.copy(routingOrder = moveRoutingModule(uiState.routingOrder, id, offset))
-        },
-        onUpdateDynamicEqBand = { band ->
-            uiState = uiState.copy(dynamics = withDynamicEqBand(uiState.dynamics, band))
-        },
-        onUpdateEqBand = { band ->
-            uiState = uiState.copy(eq = withEqBand(uiState.eq, band))
-        },
-        onUpdateEqParams = { eqParams: EqParams ->
-            uiState = uiState.copy(eq = eqParams)
-        },
-        onUpdateImager = { width, crossover, bassWidth ->
-            uiState = uiState.copy(
-                imager = uiState.imager.copy(
-                    widthPercent = width ?: uiState.imager.widthPercent,
-                    bassCrossoverHz = crossover ?: uiState.imager.bassCrossoverHz,
-                    bassWidthPercent = bassWidth ?: uiState.imager.bassWidthPercent
-                )
-            )
-        },
-        onUpdateTube = { drive, bias, mix, type ->
-            uiState = uiState.copy(
-                tube = uiState.tube.copy(
-                    drive = drive ?: uiState.tube.drive,
-                    bias = bias ?: uiState.tube.bias,
-                    mix = mix ?: uiState.tube.mix,
-                    tubeType = type ?: uiState.tube.tubeType
-                )
-            )
-        },
-        onUpdateLimiter = { ceiling, release ->
-            uiState = uiState.copy(
-                limiter = uiState.limiter.copy(
-                    ceilingDb = ceiling ?: uiState.limiter.ceilingDb,
-                    releaseMs = release ?: uiState.limiter.releaseMs
-                )
-            )
-        },
-        onLoadPreset = { id ->
-            PresetRepository.defaultPresets.firstOrNull { it.id == id }?.let { preset ->
-                uiState = uiState.copy(
-                    dynamics = preset.dynamics,
-                    eq = preset.eq,
-                    imager = preset.imager,
-                    tube = preset.tube,
-                    limiter = preset.limiter,
-                    activePreset = preset.name
-                )
-            }
-        },
-        onStereoBalanceChange = { uiState = uiState.copy(stereoBalance = it) },
-        onToggleOutputMute = { uiState = uiState.copy(isOutputMuted = it) },
-        onOpenReleaseNotes = {
-            showReleaseNotes = true
-            if (!releaseNotesLoading) refreshReleaseNotes()
-        },
-        hasUnreadRelease = hasUnreadRelease,
-        isCheckingRelease = releaseNotesLoading,
-        trackMixer = trackMixer,
+    BoxWithConstraints(
         modifier = Modifier
-    )
+            .fillMaxSize()
+            .background(StudioBg)
+    ) {
+        val isWideLayout = maxWidth >= 600.dp
+
+        Scaffold(
+            containerColor = StudioBg,
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            topBar = {
+                StudioTopBar(
+                    state = state,
+                    onToggleEngine = { requestStartStopEngine(context) },
+                    onToggleBypass = { viewModel.toggleBypassAll() }
+                )
+            },
+            bottomBar = {
+                if (!isWideLayout) {
+                    NavigationBar(containerColor = StudioSurface) {
+                        DspTab.entries.forEach { tab ->
+                            NavigationBarItem(
+                                selected = activeTab == tab,
+                                onClick = { activeTab = tab },
+                                icon = { Icon(tab.icon, contentDescription = tab.label) },
+                                label = { Text(tab.label) },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = StudioCyan,
+                                    selectedTextColor = StudioCyan,
+                                    indicatorColor = StudioCyan.copy(alpha = 0.16f),
+                                    unselectedIconColor = StudioTextSecondary,
+                                    unselectedTextColor = StudioTextSecondary
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+        ) { innerPadding ->
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                if (isWideLayout) {
+                    NavigationRail(
+                        containerColor = StudioSurface,
+                        modifier = Modifier.fillMaxHeight()
+                    ) {
+                        DspTab.entries.forEach { tab ->
+                            NavigationRailItem(
+                                selected = activeTab == tab,
+                                onClick = { activeTab = tab },
+                                icon = { Icon(tab.icon, contentDescription = tab.label) },
+                                label = { Text(tab.label) },
+                                colors = NavigationRailItemDefaults.colors(
+                                    selectedIconColor = StudioCyan,
+                                    selectedTextColor = StudioCyan,
+                                    indicatorColor = StudioCyan.copy(alpha = 0.16f),
+                                    unselectedIconColor = StudioTextSecondary,
+                                    unselectedTextColor = StudioTextSecondary
+                                )
+                            )
+                        }
+                    }
+                }
+
+                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    when (activeTab) {
+                        DspTab.MIXER -> MixerScreen(state, viewModel, isWideLayout)
+                        DspTab.EQ -> EqScreen(state, viewModel, isWideLayout)
+                        DspTab.DYN -> DynamicsScreen(state, viewModel, isWideLayout)
+                        DspTab.PRESETS -> PresetsScreen(state, viewModel)
+                        DspTab.ROUTING -> RoutingScreen(state, viewModel)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StudioTopBar(
+    state: DspUiState,
+    onToggleEngine: () -> Unit,
+    onToggleBypass: () -> Unit
+) {
+    Surface(color = StudioSurface) {
+        Column {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("DSP GLOBAL OUT", style = MaterialTheme.typography.titleLarge, color = StudioTextPrimary)
+                    Text(
+                        text = "RAFA AUDIO • ${(state.meters.sampleRate / 1000f).toInt()} kHz",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = StudioCyan
+                    )
+                }
+
+                MasterMeters(
+                    meters = state.meters,
+                    compact = true,
+                    modifier = Modifier.width(68.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+
+                OutlinedButton(
+                    onClick = onToggleBypass,
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = if (state.bypassAll) StudioAmber else StudioTextSecondary
+                    )
+                ) {
+                    Text(if (state.bypassAll) "BYP ON" else "BYP")
+                }
+                Spacer(Modifier.width(6.dp))
+
+                Button(
+                    onClick = onToggleEngine,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (state.engineRunning) StudioEmerald else StudioCyan,
+                        contentColor = StudioBg
+                    )
+                ) {
+                    Icon(Icons.Rounded.PowerSettingsNew, contentDescription = "Power")
+                    Spacer(Modifier.width(4.dp))
+                    Text(if (state.engineRunning) "ON" else "OFF", fontWeight = FontWeight.Bold)
+                }
+            }
+            HorizontalDivider(color = StudioBorder)
+        }
+    }
 }

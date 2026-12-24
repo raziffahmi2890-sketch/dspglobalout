@@ -1,3 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-	<string name="app_name">dspglobalout</string>
+    <string name="app_name">DSP Global Out</string>
+    <string name="brand_subtitle">RAFA AUDIO • MASTERING RACK</string>
+    <string name="service_channel_name">DSP Audio Engine</string>
+    <string name="service_channel_desc">Menjaga mesin pemrosesan audio real-time tetap aktif di latar belakang.</string>
+    <string name="notif_running_title">DSP Global Out Aktif</string>
+    <string name="notif_running_text">Mesin audio Oboe sedang memproses output global.</string>
 </resources>
