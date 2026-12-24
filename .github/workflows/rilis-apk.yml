@@ -4,10 +4,21 @@ on:
   push:
     branches:
       - "main"
+    tags:
+      - "v*.*.*"
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Tag rilis opsional (contoh: v1.2.0). Kosongkan untuk auto-increment."
+        required: false
+        type: string
 
 permissions:
   contents: write
+
+concurrency:
+  group: release-apk-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build-and-release:
@@ -20,8 +31,15 @@ jobs:
 
       - name: Resolve release tag
         id: resolve-tag
+        env:
+          INPUT_TAG: ${{ inputs.release_tag }}
         run: |
-          if [[ "${GITHUB_REF_TYPE:-}" == "tag" && -n "${GITHUB_REF_NAME:-}" ]]; then
+          set -euo pipefail
+          git fetch --tags --force --quiet
+
+          if [[ -n "${INPUT_TAG:-}" ]]; then
+            TAG="$INPUT_TAG"
+          elif [[ "${GITHUB_REF_TYPE:-}" == "tag" && -n "${GITHUB_REF_NAME:-}" ]]; then
             TAG="$GITHUB_REF_NAME"
           else
             LATEST_TAG="$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n1 || true)"
@@ -62,25 +80,143 @@ jobs:
         uses: android-actions/setup-android@v4
 
       - name: Install Android build tools
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "cmake;3.22.1" "ndk;27.0.12077973"
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "cmake;3.22.1" "ndk;27.0.12077973"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Install Gemini CLI for release notes
-        run: |
-          if [[ -z "${GEMINI_API_KEY:-}" ]]; then
-            echo "GEMINI_API_KEY is not configured; GitHub will generate release notes."
-          elif ! npm install --global @google/gemini-cli@0.74.1; then
-            echo "::warning::Gemini CLI installation failed; GitHub will generate release notes."
-          fi
+      - name: Prepare signing keystore
+        id: keystore
         env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-
-      - name: Build, sign, and publish release
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          bash scripts/build-and-release.sh
+          set -euo pipefail
+          KEYSTORE_PATH="${RUNNER_TEMP}/release.jks"
+
+          if [[ -n "${KEYSTORE_BASE64}" || -n "${KEYSTORE_PASSWORD}" || -n "${KEY_ALIAS}" ]]; then
+            if [[ -z "${KEYSTORE_BASE64}" || -z "${KEYSTORE_PASSWORD}" || -z "${KEY_ALIAS}" ]]; then
+              echo "::error::Secrets signing tidak lengkap. Pastikan ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, dan ANDROID_KEY_ALIAS semuanya terisi."
+              exit 1
+            fi
+
+            echo "${KEYSTORE_BASE64}" | tr -d '[:space:]' | base64 --decode > "${KEYSTORE_PATH}"
+            FINAL_STORE_PASS="${KEYSTORE_PASSWORD}"
+            FINAL_KEY_PASS="${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
+            FINAL_ALIAS="${KEY_ALIAS}"
+            echo "mode=secret" >> "$GITHUB_OUTPUT"
+            echo "Signing using keystore from GitHub Secrets."
+          else
+            echo "::warning::Secrets signing belum dikonfigurasi. Membuat keystore sementara otomatis dengan keytool (cocok untuk testing; update APK antar build akan berbeda signature tanpa keystore tetap)."
+            FINAL_STORE_PASS="$(openssl rand -hex 24)"
+            FINAL_KEY_PASS="${FINAL_STORE_PASS}"
+            FINAL_ALIAS="auto-release"
+            echo "::add-mask::${FINAL_STORE_PASS}"
+            keytool -genkeypair \
+              -keystore "${KEYSTORE_PATH}" \
+              -storetype PKCS12 \
+              -alias "${FINAL_ALIAS}" \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass "${FINAL_STORE_PASS}" \
+              -keypass "${FINAL_KEY_PASS}" \
+              -dname "CN=Auto Release, OU=CI, O=GitHub Actions, L=Local, ST=Local, C=ID"
+            echo "mode=ephemeral" >> "$GITHUB_OUTPUT"
+          fi
+
+          {
+            echo "KEYSTORE_PATH=${KEYSTORE_PATH}"
+            echo "KEYSTORE_PASSWORD=${FINAL_STORE_PASS}"
+            echo "KEY_ALIAS=${FINAL_ALIAS}"
+            echo "KEY_PASSWORD=${FINAL_KEY_PASS}"
+          } >> "$GITHUB_ENV"
+
+      - name: Build release APK
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Align, sign, and verify APK
+        env:
+          RELEASE_TAG: ${{ steps.resolve-tag.outputs.tag }}
+        run: |
+          set -euo pipefail
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          BUILD_TOOLS_DIR="${SDK_DIR}/build-tools/35.0.0"
+
+          OUT_DIR="dist-apk"
+          TMP_DIR="${RUNNER_TEMP}/apk-align"
+          mkdir -p "$OUT_DIR" "$TMP_DIR"
+
+          FOUND=0
+          while IFS= read -r APK_SRC; do
+            FOUND=1
+            BASE_NAME="$(basename "$APK_SRC" .apk)"
+            BASE_NAME="${BASE_NAME%-unsigned}"
+            ALIGNED_APK="${TMP_DIR}/${BASE_NAME}-aligned.apk"
+            SIGNED_APK="${OUT_DIR}/${BASE_NAME}-${RELEASE_TAG}.apk"
+
+            "${BUILD_TOOLS_DIR}/zipalign" -p -f 4 "$APK_SRC" "$ALIGNED_APK"
+            "${BUILD_TOOLS_DIR}/apksigner" sign \
+              --ks "$KEYSTORE_PATH" \
+              --ks-pass "env:KEYSTORE_PASSWORD" \
+              --ks-key-alias "$KEY_ALIAS" \
+              --key-pass "env:KEY_PASSWORD" \
+              --v1-signing-enabled true \
+              --v2-signing-enabled true \
+              --v3-signing-enabled true \
+              --out "$SIGNED_APK" \
+              "$ALIGNED_APK"
+
+            "${BUILD_TOOLS_DIR}/apksigner" verify --verbose "$SIGNED_APK"
+            echo "Signed APK created: ${SIGNED_APK}"
+          done < <(find . -type f \( -path '*/build/outputs/apk/release/*.apk' -o -path '*/build/outputs/apk/*/release/*.apk' \) ! -name '*-aligned.apk' ! -name '*-signed.apk')
+
+          if [[ "$FOUND" -eq 0 ]]; then
+            echo "::error::Tidak ada file release APK yang ditemukan setelah build Gradle."
+            exit 1
+          fi
+
+      - name: Upload signed APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-apk-${{ steps.resolve-tag.outputs.tag }}
+          path: dist-apk/*.apk
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           RELEASE_TAG: ${{ steps.resolve-tag.outputs.tag }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          APKS=(dist-apk/*.apk)
+          if [[ ${#APKS[@]} -eq 0 ]]; then
+            echo "::error::Tidak ada APK bertanda tangan di dist-apk/."
+            exit 1
+          fi
+
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "Release ${RELEASE_TAG} sudah ada; memperbarui aset APK..."
+            gh release upload "$RELEASE_TAG" "${APKS[@]}" --clobber
+          elif git rev-parse -q --verify "refs/tags/${RELEASE_TAG}" >/dev/null 2>&1; then
+            gh release create "$RELEASE_TAG" "${APKS[@]}" \
+              --title "Release ${RELEASE_TAG}" \
+              --generate-notes
+          else
+            gh release create "$RELEASE_TAG" "${APKS[@]}" \
+              --target "$GITHUB_SHA" \
+              --title "Release ${RELEASE_TAG}" \
+              --generate-notes
+          fi
+
+      - name: Cleanup signing keystore
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/release.jks"
