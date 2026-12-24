@@ -1,31 +1,30 @@
 # DSP Global Out — RAFA AUDIO™
 
-Aplikasi audio mastering & DSP rack Android berlatensi rendah menggunakan **Kotlin**, **Jetpack Compose Material 3**, dan **C++17 NDK + Google Oboe 1.9.0**.
+Aplikasi pengolahan audio output real-time berlatensi rendah menggunakan **Kotlin**, **Jetpack Compose Material 3**, dan **C++17 NDK + Google Oboe 1.9.0**.
 
-## Fitur Utama (5 Layar Lengkap + Adaptive UI)
-- **Mixer**: Import file audio lokal (`.wav` PCM 16-bit), generator sinyal uji internal (*Beat Loop Sim*, *Pink Noise*, *Sine Wave*), fader/gain master stereo, balance, mute, bypass global, dual stereo peak/RMS/LUFS meter real-time, serta kontrol cepat Tube Saturation, Stereo Imager, dan Peak Limiter.
-- **EQ**: 5-Band Parametric EQ (Low Shelf, 3× Peaking, High Shelf) dengan kanvas kurva respons frekuensi interaktif (sentuh & geser langsung node EQ), High-Pass & Low-Pass Cut Filters, serta pemilih slope (`12 dB/oct` / `24 dB/oct`). Guard `logPosition` mencegah error `NaN`/`Infinity`.
-- **Dynamics**: 4-Band Crossover Compressor (`LOW`, `L-MID`, `H-MID`, `HIGH`) berbasis filter Linkwitz-Riley 4th-order (LR4), kanvas kurva transfer dinamis (`DynamicsCurve`), indikator Gain Reduction (GR) per band, kontrol Threshold/Ratio/Attack/Release/Knee/Makeup, Tube Saturation (drive/warmth/mix), Stereo Imager (width/mono bass), dan Peak Limiter (ceiling/release/soft clip).
-- **Presets**: 6 preset bawaan RAFA AUDIO (*Flat Reference*, *Live Karaoke Vocal*, *Broadcast Loudness*, *Warm Tube Master*, *Bass Boost Cek Sound*, *Podcast Clear*), simpan/hapus preset kustom via Jetpack DataStore, dan **AutoEQ Parser** (tempel teks format `Filter N: ON PK Fc ... Gain ... Q ...`).
-- **Routing**: Diagram alur sinyal interaktif (`Input / System / File` → 5 modul yang bisa diurutkan ulang & di-toggle ON/OFF → `Output DAC / BT`), kontrol Foreground Service (`mediaPlayback`), metrik Oboe (sample rate, buffer burst, underruns), dan dialog aktivasi serial RAFA AUDIO opsional.
-- **Adaptive Layout**: Otomatis berpindah dari *Bottom Navigation Bar* (HP portrait `< 600dp`) ke *Navigation Rail* & tata letak dua kolom (tablet / landscape `>= 600dp`).
-- **Pratinjau UI Cepat**: Buka file `preview/dsp_global_out_ui_preview.html` langsung di browser untuk mencoba seluruh 5 layar UI tanpa menunggu kompilasi Android Studio.
+## Daftar Perbaikan & Pembaruan Sistem Terbaru
+1. **Penyatuan Model Data**:
+   - Menjadikan `data/DspModels.kt` sebagai *Single Source of Truth* untuk seluruh model data (`EqFilterType`, `EqBand`, `DspPreset`, `DspUiState`, `MixerTrack`), membersihkan deklarasi duplikat pada `DspState.kt` dan `LocalTrackMixer.kt`, serta menyelaraskan `PresetRepository.kt` dan `DspApplication.kt`.
+2. **Kompilasi & Kompatibilitas Toolchain**:
+   - Menjaga konsistensi target toolchain ke **JDK 17**, **Gradle 8.14.5**, **AGP 8.7.3 / 8.9.1**, `compileSdk 36`, dan `targetSdk 36`.
+3. **Penyederhanaan Fokus Aplikasi (Audio Output Processing Murni)**:
+   - Menghapus fitur *Sumber Audio Lokal & Generator Uji*, fitur *Tube Saturation*, fitur filter *High-Pass & Low-Pass (Cut Filters)*, serta *Master Stereo Bus* dan *Quick Rack* pada layar Mixer. Aplikasi kini sepenuhnya fokus murni sebagai pengolah/pemroses master audio output real-time.
+   - Memfokuskan layar EQ sepenuhnya pada **5-Band Parametric EQ** dengan kanvas interaktif.
+4. **Visualizer & Master Meters Real-Time**:
+   - **Real-Time Spectrum Analyzer Background**: Menambahkan animasi spektrum frekuensi dinamis pada background kurva EQ yang merespons secara langsung sinyal audio output aktif.
+   - **Master Output Meters Vertikal Penuh**: Mengubah layout meter audio master menjadi vertikal penuh (*vertical standing segment bars*) untuk kanal Kiri (L), Kanan (R), dan Gain Reduction (GR) Limiter dengan pembaharuan polling real-time dari C++ Oboe engine setiap ~33 ms.
+5. **Optimasi UI & Kontrol**:
+   - Memperkecil dan merapikan ukuran tombol putar (*rotary knobs*) menjadi 58.dp agar lebih presisi, responsif, dan nyaman dioperasikan.
+   - Menyempurnakan status saklar (*toggle switches*) dan tombol chip filter di seluruh layar.
 
-## Persyaratan Build Lokal (Windows 10 / Android Studio)
-- **JDK 17** (Eclipse Temurin / Android Studio JBR 17) — *hindari JDK 25 karena tidak kompatibel dengan Gradle 8.14.5*.
-- **Android Studio** terbaru dengan SDK Platform **36**, Build-Tools **36.0.0**, **NDK 27.0.12077973**, dan **CMake 3.22.1**.
-- Buka folder `DSPGlobalOut` di Android Studio → tunggu Gradle Sync (otomatis menyiapkan `gradle-wrapper.jar` & Oboe Prefab `1.9.0`) → klik **Run** ke HP/emulator Android minimal API 28 (Android 9+).
+## Fitur Utama & Struktur Layar
+- **EQ**: 5-Band Parametric EQ dengan kurva respons frekuensi interaktif (sentuh & geser langsung node EQ) dan spektrum analyzer background real-time.
+- **Dynamics**: 4-Band Crossover Compressor berbasis filter Linkwitz-Riley 4th-order (LR4) dengan kurva transfer dinamis (`DynamicsCurve`) dan indikator Gain Reduction (GR) per band, Stereo Imager, serta Peak Limiter.
+- **Presets**: Preset bawaan RAFA AUDIO (*Flat Reference*, *Live Karaoke Vocal*, *Broadcast Loudness*, *Bass Boost Cek Sound*, *Podcast Clear*), simpan/hapus preset kustom via Jetpack DataStore.
+- **Routing**: Diagram alur sinyal interaktif, manajemen modul, metrik Oboe (sample rate, buffer burst, underruns).
+- **Master Meters**: Pemantauan level output real-time vertikal penuh satu layar untuk kanal Kiri, Kanan, dan Limiter GR.
 
-## Build Otomatis via GitHub Actions (`.github/workflows/release.yml`)
-1. Push folder ini ke repository GitHub branch `main` atau `master`.
-2. (Opsional) Untuk tanda tangan APK release (`release.jks` / alias `rafa-audio-key`), tambahkan Repository Secrets:
-   - `KEYSTORE_BASE64`: hasil encode Base64 dari file `release.jks`
-   - `KEYSTORE_PASSWORD`: password keystore
-   - `KEY_ALIAS`: `rafa-audio-key`
-   - `KEY_PASSWORD`: password key alias
-3. Jika secrets belum diisi, skrip `scripts/build-and-release.sh` tetap berhasil membangun APK dengan debug signing dan mengunggahnya ke GitHub Release tag **`latest`** serta tab *Actions Artifacts*.
-
-## Catatan Pengolahan Audio Global di Android
-Sesuai batasan sistem operasi Android non-root, pemrosesan audio sistem secara penuh bergantung pada dukungan OEM/izin sesi audio. Aplikasi ini menyediakan:
-1. Mesin DSP **Oboe C++17 real-time** penuh untuk playback file WAV lokal & generator sinyal uji internal (*Preview Mode*).
-2. Fondasi `DspEngineService` (`FOREGROUND_SERVICE_MEDIA_PLAYBACK`) untuk menjaga mesin tetap aktif di latar belakang & otomatis beradaptasi saat DAC/Bluetooth tersambung.
+## Persyaratan Build Lokal (Windows / Android Studio)
+- **JDK 17** (Eclipse Temurin / Android Studio JBR 17).
+- **Android Studio** dengan SDK Platform **36**, Build-Tools **36.0.0**, **NDK 27.0.12077973**, dan **CMake 3.22.1**.
+- Jalankan `./gradlew :app:assembleDebug` atau buka proyek di Android Studio untuk membangun APK debug/release.

@@ -7,6 +7,14 @@
         <entry key="Firebase Crashlytics">
           <value>
             <InsightsFilterSettings>
+              <option name="connection">
+                <ConnectionSetting>
+                  <option name="appId" value="com.rafaaudio.dspglobalout" />
+                  <option name="mobileSdkAppId" value="1:1017455340888:android:ef84337e6fd8403653492d" />
+                  <option name="projectId" value="gen-lang-client-0237075577" />
+                  <option name="projectNumber" value="1017455340888" />
+                </ConnectionSetting>
+              </option>
               <option name="signal" value="SIGNAL_UNSPECIFIED" />
               <option name="timeIntervalDays" value="THIRTY_DAYS" />
               <option name="visibilityType" value="ALL" />

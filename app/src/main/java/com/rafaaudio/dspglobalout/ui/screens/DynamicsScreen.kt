@@ -12,7 +12,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -25,13 +24,12 @@ import com.rafaaudio.dspglobalout.data.CompressorBand
 import com.rafaaudio.dspglobalout.data.DspUiState
 import com.rafaaudio.dspglobalout.ui.DspViewModel
 import com.rafaaudio.dspglobalout.ui.components.DynamicsCurve
+import com.rafaaudio.dspglobalout.ui.components.MasterMeters
 import com.rafaaudio.dspglobalout.ui.components.RotaryKnob
 import com.rafaaudio.dspglobalout.ui.components.StudioCard
-import com.rafaaudio.dspglobalout.ui.theme.StudioAmber
 import com.rafaaudio.dspglobalout.ui.theme.StudioCoral
 import com.rafaaudio.dspglobalout.ui.theme.StudioCyan
 import com.rafaaudio.dspglobalout.ui.theme.StudioEmerald
-import com.rafaaudio.dspglobalout.ui.theme.StudioSurface
 import com.rafaaudio.dspglobalout.ui.theme.StudioTextSecondary
 
 @Composable
@@ -40,8 +38,8 @@ fun DynamicsScreen(
     viewModel: DspViewModel,
     isWideLayout: Boolean
 ) {
-    val activeBand = state.compBands.getOrElse(state.selectedCompBand) { state.compBands.first() }
-    val activeGr = state.meters.compGrDb.getOrElse(state.selectedCompBand) { 0f }
+    val activeCompBand = state.compBands.getOrElse(state.selectedCompBand) { state.compBands.first() }
+    val currentGrDb = state.meters.compGrDb.getOrElse(activeCompBand.index) { 0f }
 
     Column(
         modifier = Modifier
@@ -50,22 +48,44 @@ fun DynamicsScreen(
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        StudioCard(modifier = Modifier.fillMaxWidth()) {
+            MasterMeters(meters = state.meters, compact = true)
+        }
+
+        StudioCard(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text("4-BAND MULTIBAND DYNAMICS", style = MaterialTheme.typography.titleMedium)
+                    Text("LR4 Crossover Compressor", style = MaterialTheme.typography.labelSmall, color = StudioTextSecondary)
+                }
+                Switch(
+                    checked = state.compBands.any { it.enabled },
+                    onCheckedChange = { on ->
+                        state.compBands.forEach { b ->
+                            viewModel.updateCompBand(b.index) { it.copy(enabled = on) }
+                        }
+                    },
+                    colors = SwitchDefaults.colors(checkedThumbColor = StudioEmerald)
+                )
+            }
+
+            Spacer(Modifier.height(10.dp))
+            DynamicsCurve(band = activeCompBand, grDb = currentGrDb, modifier = Modifier.fillMaxWidth().height(160.dp))
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
             state.compBands.forEach { band ->
-                val bandGr = state.meters.compGrDb.getOrElse(band.index) { 0f }
                 FilterChip(
                     selected = state.selectedCompBand == band.index,
                     onClick = { viewModel.selectCompBand(band.index) },
-                    label = {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(band.name, style = MaterialTheme.typography.labelMedium)
-                            Text(
-                                String.format(java.util.Locale.US, "%.1fdB", bandGr),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (bandGr < -0.5f) StudioAmber else StudioTextSecondary
-                            )
-                        }
-                    },
+                    label = { Text("${band.name}\n${band.rangeLabel}", style = MaterialTheme.typography.labelSmall) },
                     modifier = Modifier.weight(1f),
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = StudioCyan.copy(alpha = 0.2f),
@@ -77,20 +97,19 @@ fun DynamicsScreen(
 
         if (isWideLayout) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                CompCurveCard(activeBand, activeGr, viewModel, modifier = Modifier.weight(1f))
+                SelectedCompBandCard(activeCompBand, viewModel, modifier = Modifier.weight(1f))
                 SecondaryModulesCard(state, viewModel, modifier = Modifier.weight(1f))
             }
         } else {
-            CompCurveCard(activeBand, activeGr, viewModel, modifier = Modifier.fillMaxWidth())
+            SelectedCompBandCard(activeCompBand, viewModel, modifier = Modifier.fillMaxWidth())
             SecondaryModulesCard(state, viewModel, modifier = Modifier.fillMaxWidth())
         }
     }
 }
 
 @Composable
-private fun CompCurveCard(
+private fun SelectedCompBandCard(
     band: CompressorBand,
-    grDb: Float,
     viewModel: DspViewModel,
     modifier: Modifier = Modifier
 ) {
@@ -100,50 +119,29 @@ private fun CompCurveCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
-                Text("4-BAND COMP • ${band.name}", style = MaterialTheme.typography.titleMedium, color = StudioCyan)
-                Text(band.rangeLabel, style = MaterialTheme.typography.labelSmall, color = StudioTextSecondary)
-            }
+            Text(
+                text = "BAND ${band.index + 1} • ${band.name} (${band.rangeLabel})",
+                style = MaterialTheme.typography.titleMedium,
+                color = StudioCyan
+            )
             Switch(
                 checked = band.enabled,
                 onCheckedChange = { on -> viewModel.updateCompBand(band.index) { it.copy(enabled = on) } },
                 colors = SwitchDefaults.colors(checkedThumbColor = StudioEmerald)
             )
         }
-        Spacer(Modifier.height(8.dp))
-
-        DynamicsCurve(
-            band = band,
-            grDb = grDb,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(165.dp)
-        )
-        Spacer(Modifier.height(8.dp))
-
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("GAIN REDUCTION", style = MaterialTheme.typography.labelSmall, color = StudioTextSecondary)
-            Text(String.format(java.util.Locale.US, "%.1f dB", grDb), style = MaterialTheme.typography.labelSmall, color = StudioAmber)
-        }
-        Spacer(Modifier.height(4.dp))
-        LinearProgressIndicator(
-            progress = { ((-grDb) / 18f).coerceIn(0f, 1f) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(6.dp),
-            color = StudioAmber,
-            trackColor = StudioSurface
-        )
-
-        Spacer(Modifier.height(12.dp))
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+        Spacer(Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
             RotaryKnob(
-                label = "THRESH",
+                label = "THRESHOLD",
                 value = band.thresholdDb,
-                valueRange = -48f..0f,
+                valueRange = -40f..0f,
                 defaultValue = -18f,
-                accentColor = StudioAmber,
-                valueText = String.format(java.util.Locale.US, "%.0fdB", band.thresholdDb),
+                accentColor = StudioCyan,
+                valueText = String.format(java.util.Locale.US, "%.1fdB", band.thresholdDb),
                 onValueChange = { v -> viewModel.updateCompBand(band.index) { it.copy(thresholdDb = v) } }
             )
             RotaryKnob(
@@ -158,7 +156,7 @@ private fun CompCurveCard(
             RotaryKnob(
                 label = "MAKEUP",
                 value = band.makeupDb,
-                valueRange = -12f..18f,
+                valueRange = 0f..24f,
                 defaultValue = 0f,
                 accentColor = StudioEmerald,
                 valueText = String.format(java.util.Locale.US, "%+.1fdB", band.makeupDb),
@@ -166,11 +164,14 @@ private fun CompCurveCard(
             )
         }
         Spacer(Modifier.height(8.dp))
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
             RotaryKnob(
                 label = "ATTACK",
                 value = band.attackMs,
-                valueRange = 0.5f..200f,
+                valueRange = 1f..100f,
                 defaultValue = 12f,
                 accentColor = StudioCyan,
                 valueText = "${band.attackMs.toInt()}ms",
@@ -190,7 +191,7 @@ private fun CompCurveCard(
                 value = band.kneeDb,
                 valueRange = 0f..12f,
                 defaultValue = 4f,
-                accentColor = StudioAmber,
+                accentColor = StudioCyan,
                 valueText = String.format(java.util.Locale.US, "%.1fdB", band.kneeDb),
                 onValueChange = { v -> viewModel.updateCompBand(band.index) { it.copy(kneeDb = v) } }
             )
@@ -205,50 +206,6 @@ private fun SecondaryModulesCard(
     modifier: Modifier = Modifier
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        StudioCard(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("TUBE SATURATION", style = MaterialTheme.typography.titleMedium, color = StudioAmber)
-                Switch(
-                    checked = state.tube.enabled,
-                    onCheckedChange = { on -> viewModel.updateTube { it.copy(enabled = on) } }
-                )
-            }
-            Spacer(Modifier.height(6.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                RotaryKnob(
-                    label = "DRIVE",
-                    value = state.tube.drive,
-                    valueRange = 0f..1f,
-                    defaultValue = 0.25f,
-                    accentColor = StudioAmber,
-                    valueText = "${(state.tube.drive * 100).toInt()}%",
-                    onValueChange = { v -> viewModel.updateTube { it.copy(drive = v) } }
-                )
-                RotaryKnob(
-                    label = "WARMTH",
-                    value = state.tube.warmth,
-                    valueRange = 0f..1f,
-                    defaultValue = 0.4f,
-                    accentColor = StudioAmber,
-                    valueText = "${(state.tube.warmth * 100).toInt()}%",
-                    onValueChange = { v -> viewModel.updateTube { it.copy(warmth = v) } }
-                )
-                RotaryKnob(
-                    label = "MIX",
-                    value = state.tube.mix,
-                    valueRange = 0f..1f,
-                    defaultValue = 0.35f,
-                    accentColor = StudioEmerald,
-                    valueText = "${(state.tube.mix * 100).toInt()}%",
-                    onValueChange = { v -> viewModel.updateTube { it.copy(mix = v) } }
-                )
-            }
-        }
-
         StudioCard(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -316,7 +273,7 @@ private fun SecondaryModulesCard(
                     value = state.limiter.releaseMs,
                     valueRange = 10f..800f,
                     defaultValue = 80f,
-                    accentColor = StudioAmber,
+                    accentColor = StudioCyan,
                     valueText = "${state.limiter.releaseMs.toInt()}ms",
                     onValueChange = { v -> viewModel.updateLimiter { it.copy(releaseMs = v) } }
                 )
