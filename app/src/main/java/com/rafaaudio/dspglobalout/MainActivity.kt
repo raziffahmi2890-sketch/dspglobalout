@@ -80,18 +80,18 @@ object DspBridge {
     external fun getPeakRight(): Float
     external fun getGainReductionDb(): Float
 
-    fun safeStart(): Boolean = if (isLoaded) startEngine() else false
-    fun safeStop() { if (isLoaded) stopEngine() }
-    fun safeSetBypass(bypass: Boolean) { if (isLoaded) setBypass(bypass) }
-    fun safeSetDynamicsEnabled(enabled: Boolean) { if (isLoaded) setDynamicsEnabled(enabled) }
-    fun safeSetMasterGain(db: Float) { if (isLoaded) setMasterGainDb(db) }
+    fun safeStart(): Boolean = if (isLoaded) try { startEngine() } catch (_: UnsatisfiedLinkError) { false } else false
+    fun safeStop() { if (isLoaded) try { stopEngine() } catch (_: UnsatisfiedLinkError) {} }
+    fun safeSetBypass(bypass: Boolean) { if (isLoaded) try { setBypass(bypass) } catch (_: UnsatisfiedLinkError) {} }
+    fun safeSetDynamicsEnabled(enabled: Boolean) { if (isLoaded) try { setDynamicsEnabled(enabled) } catch (_: UnsatisfiedLinkError) {} }
+    fun safeSetMasterGain(db: Float) { if (isLoaded) try { setMasterGainDb(db) } catch (_: UnsatisfiedLinkError) {} }
     fun safeSetParams(
         thrDb: Float, ratio: Float, attMs: Float, relMs: Float,
         ceilDb: Float, gainDb: Float, kneeDb: Float, mix: Float
     ) {
-        if (isLoaded) {
+        if (isLoaded) try {
             setDynamicsParams(thrDb, ratio, attMs, relMs, ceilDb, gainDb, kneeDb, mix)
-        }
+        } catch (_: UnsatisfiedLinkError) {}
     }
     fun safePeakL(): Float = if (isLoaded) getPeakLeft() else 0f
     fun safePeakR(): Float = if (isLoaded) getPeakRight() else 0f

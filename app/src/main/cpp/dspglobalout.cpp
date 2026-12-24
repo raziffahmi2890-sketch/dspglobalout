@@ -216,32 +216,32 @@ static DspGlobalOutEngine gEngine;
 extern "C" {
 
 JNIEXPORT jboolean JNICALL
-Java_com_rafaaudio_dspglobalout_MainActivity_startEngine(JNIEnv*, jobject) {
+Java_com_rafaaudio_dspglobalout_DspBridge_startEngine(JNIEnv*, jobject) {
     return gEngine.start() ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT void JNICALL
-Java_com_rafaaudio_dspglobalout_MainActivity_stopEngine(JNIEnv*, jobject) {
+Java_com_rafaaudio_dspglobalout_DspBridge_stopEngine(JNIEnv*, jobject) {
     gEngine.stop();
 }
 
 JNIEXPORT void JNICALL
-Java_com_rafaaudio_dspglobalout_MainActivity_setBypass(JNIEnv*, jobject, jboolean bypass) {
+Java_com_rafaaudio_dspglobalout_DspBridge_setBypass(JNIEnv*, jobject, jboolean bypass) {
     gEngine.setBypass(bypass == JNI_TRUE);
 }
 
 JNIEXPORT void JNICALL
-Java_com_rafaaudio_dspglobalout_MainActivity_setDynamicsEnabled(JNIEnv*, jobject, jboolean enabled) {
+Java_com_rafaaudio_dspglobalout_DspBridge_setDynamicsEnabled(JNIEnv*, jobject, jboolean enabled) {
     gEngine.setDynamicsEnabled(enabled == JNI_TRUE);
 }
 
 JNIEXPORT void JNICALL
-Java_com_rafaaudio_dspglobalout_MainActivity_setMasterGainDb(JNIEnv*, jobject, jfloat db) {
+Java_com_rafaaudio_dspglobalout_DspBridge_setMasterGainDb(JNIEnv*, jobject, jfloat db) {
     gEngine.setMasterGainDb(db);
 }
 
 JNIEXPORT void JNICALL
-Java_com_rafaaudio_dspglobalout_MainActivity_setDynamicsParams(
+Java_com_rafaaudio_dspglobalout_DspBridge_setDynamicsParams(
         JNIEnv*, jobject,
         jfloat thresholdDb,
         jfloat ratio,
@@ -262,17 +262,17 @@ Java_com_rafaaudio_dspglobalout_MainActivity_setDynamicsParams(
 }
 
 JNIEXPORT jfloat JNICALL
-Java_com_rafaaudio_dspglobalout_MainActivity_getPeakLeft(JNIEnv*, jobject) {
+Java_com_rafaaudio_dspglobalout_DspBridge_getPeakLeft(JNIEnv*, jobject) {
     return gEngine.getPeakLeft();
 }
 
 JNIEXPORT jfloat JNICALL
-Java_com_rafaaudio_dspglobalout_MainActivity_getPeakRight(JNIEnv*, jobject) {
+Java_com_rafaaudio_dspglobalout_DspBridge_getPeakRight(JNIEnv*, jobject) {
     return gEngine.getPeakRight();
 }
 
 JNIEXPORT jfloat JNICALL
-Java_com_rafaaudio_dspglobalout_MainActivity_getGainReductionDb(JNIEnv*, jobject) {
+Java_com_rafaaudio_dspglobalout_DspBridge_getGainReductionDb(JNIEnv*, jobject) {
     return gEngine.getGainReductionDb();
 }
 

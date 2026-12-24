@@ -11,6 +11,7 @@ add_library(
         dspglobalout
         SHARED
         native-lib.cpp
+        dspglobalout.cpp
 )
 
 target_include_directories(
