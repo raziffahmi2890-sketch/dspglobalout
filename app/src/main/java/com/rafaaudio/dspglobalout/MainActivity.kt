@@ -6,12 +6,9 @@ import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import com.rafaaudio.dspglobalout.data.DynamicEqBand
 import com.rafaaudio.dspglobalout.data.DspUiState
@@ -25,12 +22,12 @@ import com.rafaaudio.dspglobalout.data.withEqBand
 import com.rafaaudio.dspglobalout.data.withDynamicEqBand
 import com.rafaaudio.dspglobalout.ui.components.ReleaseNotesDialog
 import com.rafaaudio.dspglobalout.ui.screens.MainScreen
+import com.rafaaudio.dspglobalout.ui.theme.AudiophileBackground
+import com.rafaaudio.dspglobalout.ui.theme.DspglobaloutTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.log10
-
-private val BgDark = Color(0xFF111417)
 
 object DspBridge {
     private var isLoaded = false
@@ -166,8 +163,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         DspBridge.safeStart()
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(background = BgDark, surface = Color(0xFF1A1E23))) {
-                Surface(color = BgDark) {
+            DspglobaloutTheme {
+                Surface(color = AudiophileBackground) {
                     DspGlobalOutScreen()
                 }
             }
@@ -252,8 +249,10 @@ fun DspGlobalOutScreen() {
     LaunchedEffect(uiState.isBypassed) {
         DspBridge.safeSetBypass(uiState.isBypassed)
     }
-    LaunchedEffect(uiState.dynamics) {
-        trackMixer.setDynamics(uiState.dynamics)
+    LaunchedEffect(uiState.dynamics, uiState.isBypassed) {
+        trackMixer.setDynamics(
+            uiState.dynamics.copy(isEnabled = uiState.dynamics.isEnabled && !uiState.isBypassed)
+        )
     }
     LaunchedEffect(uiState.limiter) {
         DspBridge.safeSetLimiterEnabled(uiState.limiter.isEnabled)

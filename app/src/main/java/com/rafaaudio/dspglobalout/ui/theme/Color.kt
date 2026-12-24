@@ -3,17 +3,17 @@ package com.rafaaudio.dspglobalout.ui.theme
 import androidx.compose.ui.graphics.Color
 
 // Audiophile Dark Theme Colors
-val AudiophileBackground = Color(0xFF0B0F19)
-val AudiophileSurface = Color(0xFF131826)
-val AudiophileSurfaceVariant = Color(0xFF1E2538)
-val AudiophilePrimary = Color(0xFF00E5FF)       // Electric Cyan / Neon Blue
-val AudiophilePrimaryVariant = Color(0xFF00B8D4)
-val AudiophileSecondary = Color(0xFF7C4DFF)     // Neon Purple / Violet
-val AudiophileTertiary = Color(0xFFFF4081)      // Neon Pink / Accent
-val AudiophileOnBackground = Color(0xFFECEFF1)
-val AudiophileOnSurface = Color(0xFFECEFF1)
-val AudiophileOnPrimary = Color(0xFF000000)
-val AudiophileOnSecondary = Color(0xFFFFFFFF)
+val AudiophileBackground = Color(0xFF101317)
+val AudiophileSurface = Color(0xFF171B20)
+val AudiophileSurfaceVariant = Color(0xFF232930)
+val AudiophilePrimary = Color(0xFF55C9DC)
+val AudiophilePrimaryVariant = Color(0xFF267F8E)
+val AudiophileSecondary = Color(0xFF49C6A0)
+val AudiophileTertiary = Color(0xFFFFBB45)
+val AudiophileOnBackground = Color(0xFFE6E9ED)
+val AudiophileOnSurface = Color(0xFFE6E9ED)
+val AudiophileOnPrimary = Color(0xFF071316)
+val AudiophileOnSecondary = Color(0xFF071510)
 
 // Legacy Fallbacks
 val Purple80 = Color(0xFFD0BCFF)

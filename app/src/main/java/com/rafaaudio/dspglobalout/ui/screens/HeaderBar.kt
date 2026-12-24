@@ -1,18 +1,16 @@
 package com.rafaaudio.dspglobalout.ui.screens
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -30,144 +28,163 @@ fun HeaderBar(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        tonalElevation = 4.dp,
-        shadowElevation = 4.dp
+        color = MaterialTheme.colorScheme.background
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                // App Title & Status Pill
-                Column {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "DSP GlobalOut",
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurface
+            BoxWithConstraints {
+                val compact = maxWidth < 380.dp
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.GraphicEq,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(30.dp)
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Box(
-                            modifier = Modifier
-                                .size(10.dp)
-                                .clip(CircleShape)
-                                .background(if (uiState.isBypassed) Color.Yellow else Color(0xFF4CAF50))
-                        )
-                    }
-                    Text(
-                        text = "Preset: ${uiState.activePreset}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    BadgedBox(
-                        badge = {
-                            if (hasUnreadRelease) {
-                                Badge { Text("!") }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "DSP Global Out",
+                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "Preset: ${uiState.activePreset}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        BadgedBox(
+                            badge = {
+                                if (hasUnreadRelease) Badge { Text("!") }
+                            }
+                        ) {
+                            IconButton(
+                                onClick = onOpenReleaseNotes,
+                                enabled = !isCheckingRelease
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.NewReleases,
+                                    contentDescription = "Release notes",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
                             }
                         }
-                    ) {
-                        IconButton(
-                            onClick = onOpenReleaseNotes,
-                            enabled = !isCheckingRelease
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.NewReleases,
-                                contentDescription = "Release notes",
-                                tint = MaterialTheme.colorScheme.primary
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = if (uiState.isBypassed) "BYPASS" else "MIX ACTIVE",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = if (uiState.isBypassed) MaterialTheme.colorScheme.tertiary
+                                else MaterialTheme.colorScheme.secondary
+                            )
+                            Switch(
+                                checked = !uiState.isBypassed,
+                                onCheckedChange = { onToggleGlobalBypass(!it) }
                             )
                         }
                     }
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(
-                            text = if (uiState.isBypassed) "DSP BYPASSED" else "DSP ACTIVE",
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                            color = if (uiState.isBypassed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+
+                    if (compact) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                TelemetryChip("Local", "Tracks", Modifier.weight(1f))
+                                TelemetryChip("Stereo", "Output", Modifier.weight(1f))
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                TelemetryChip("App", "Playback", Modifier.weight(1f))
+                                TelemetryChip(
+                                    if (uiState.dynamics.isEnabled) "On" else "Off",
+                                    "Dynamics",
+                                    Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            TelemetryChip("Local", "Tracks", Modifier.weight(1f))
+                            TelemetryChip("Stereo", "Output", Modifier.weight(1f))
+                            TelemetryChip("App", "Playback", Modifier.weight(1f))
+                            TelemetryChip(
+                                if (uiState.dynamics.isEnabled) "On" else "Off",
+                                "Dynamics",
+                                Modifier.weight(1f)
+                            )
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp,
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
                         )
-                        Switch(
-                            checked = !uiState.isBypassed,
-                            onCheckedChange = { isChecked -> onToggleGlobalBypass(!isChecked) }
-                        )
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.VolumeUp,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        "MASTER OUT",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Text(
+                                    String.format("%.1f dB", uiState.outputGainDb),
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            Slider(
+                                value = uiState.outputGainDb,
+                                onValueChange = onOutputGainChange,
+                                valueRange = -24f..0f,
+                                steps = 23
+                            )
+                        }
                     }
                 }
             }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Show configured engine values rather than simulated CPU or latency readings.
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                TelemetryChip(label = "Local", sub = "Sources")
-                TelemetryChip(label = "Android", sub = "Playback")
-                TelemetryChip(label = "Stereo", sub = "Mix")
-                TelemetryChip(
-                    label = if (uiState.dynamics.isEnabled) "On" else "Off",
-                    sub = "Dynamics"
-                )
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Master Out Volume Slider / Knob
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Rounded.VolumeUp,
-                        contentDescription = "Master Out",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Master Output Gain",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-
-                Text(
-                    text = String.format("%.1f dB", uiState.outputGainDb),
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            Slider(
-                value = uiState.outputGainDb,
-                onValueChange = onOutputGainChange,
-                valueRange = -24f..0f,
-                steps = 23,
-                modifier = Modifier.fillMaxWidth()
-            )
         }
     }
 }
 
 @Composable
-fun TelemetryChip(label: String, sub: String) {
+fun TelemetryChip(label: String, sub: String, modifier: Modifier = Modifier) {
     Surface(
+        modifier = modifier,
         shape = RoundedCornerShape(8.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(

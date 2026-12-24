@@ -20,7 +20,7 @@ DSP GlobalOut adalah mixer audio Android berbasis [Oboe](https://github.com/goog
 
 ## Batasan audio Android
 
-Aplikasi memutar dan mencampur file audio yang dipilih pengguna; audio stream diputar oleh Android dan tidak dicapture dari aplikasi lain. Android mensyaratkan persetujuan pengguna melalui MediaProjection untuk Audio Playback Capture; Oboe di aplikasi ini membuka output stream tanpa sumber input. Karena itu, Mixer tidak mengubah volume global perangkat atau memproses audio aplikasi lain. Dynamic EQ diterapkan per track melalui sesi audio `MediaPlayer` jika implementasi efek perangkat mendukungnya; jika tidak, track tetap diputar tanpa efek dan Mixer menampilkan status. EQ statis, imager, tube, dan limiter belum memproses track impor. Pembacaan meter native bukan LUFS atau true-peak.
+Aplikasi memutar dan mencampur file audio yang dipilih pengguna; audio stream diputar oleh Android dan tidak dicapture dari aplikasi lain. Android mensyaratkan persetujuan pengguna melalui MediaProjection untuk Audio Playback Capture; Oboe di aplikasi ini membuka output stream tanpa sumber input. Karena itu, Mixer tidak mengubah volume global perangkat atau memproses audio aplikasi lain. Dynamic EQ diterapkan per track melalui sesi audio `MediaPlayer` jika implementasi efek perangkat mendukungnya; jika tidak, track tetap diputar tanpa efek dan Mixer menampilkan status. Bypass DSP juga menonaktifkan Dynamic EQ pada track impor, sementara kontrol master gain, balance, dan mute tetap berlaku. EQ statis, imager, tube, dan limiter belum memproses track impor. Pembacaan meter native bukan LUFS atau true-peak.
 
 Referensi fitur audio:
 
@@ -54,6 +54,18 @@ gradlew.bat :app:testDebugUnitTest :app:assembleDebug
 ```
 
 APK debug tersedia di `app/build/outputs/apk/debug/app-debug.apk`.
+
+### Build dan publikasi rilis
+
+`scripts/build-and-release.sh` menjalankan unit test, membangun APK release, menandatanganinya dengan kunci sementara, lalu membuat atau memperbarui GitHub Release beserta APK. Workflow `Release APK` memanggil skrip yang sama saat tag `v*` didorong; jalankan manual untuk membangun ulang rilis terbaru. Tag rilis harus cocok dengan `versionName` aplikasi.
+
+Untuk membangun dan menandatangani APK lokal tanpa menerbitkannya, jalankan:
+
+```sh
+bash scripts/build-and-release.sh --build-only
+```
+
+APK bertanda tangan disimpan sebagai `dspglobalout-v<versionName>.apk`. Kunci dibuat acak per proses dan dihapus setelah skrip selesai, sehingga APK tersebut tidak dapat menerima pembaruan yang ditandatangani dengan kunci sementara lain. Gunakan kunci rilis persisten yang disimpan aman sebagai GitHub Actions secret untuk distribusi jangka panjang.
 
 ## Catatan rilis di aplikasi
 

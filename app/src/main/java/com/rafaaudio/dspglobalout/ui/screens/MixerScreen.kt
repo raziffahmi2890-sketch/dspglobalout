@@ -192,21 +192,24 @@ fun MixerScreen(
                     onValueChange = { onUpdateImager(it, null, null); it },
                     valueRange = 0f..200f,
                     label = "Width",
-                    unit = "%"
+                    unit = "%",
+                    modifier = Modifier.weight(1f)
                 )
                 RotaryKnob(
                     value = uiState.imager.bassCrossoverHz,
                     onValueChange = { onUpdateImager(null, it, null); it },
                     valueRange = 50f..300f,
                     label = "X-Over",
-                    unit = "Hz"
+                    unit = "Hz",
+                    modifier = Modifier.weight(1f)
                 )
                 RotaryKnob(
                     value = uiState.imager.bassWidthPercent,
                     onValueChange = { onUpdateImager(null, null, it); it },
                     valueRange = 0f..100f,
                     label = "Bass Width",
-                    unit = "%"
+                    unit = "%",
+                    modifier = Modifier.weight(1f)
                 )
             }
         }
@@ -226,21 +229,24 @@ fun MixerScreen(
                     onValueChange = { onUpdateTube(it, null, null, null); it },
                     valueRange = 0f..100f,
                     label = "Drive",
-                    unit = "%"
+                    unit = "%",
+                    modifier = Modifier.weight(1f)
                 )
                 RotaryKnob(
                     value = uiState.tube.bias,
                     onValueChange = { onUpdateTube(null, it, null, null); it },
                     valueRange = 0f..100f,
                     label = "Bias",
-                    unit = "%"
+                    unit = "%",
+                    modifier = Modifier.weight(1f)
                 )
                 RotaryKnob(
                     value = uiState.tube.mix,
                     onValueChange = { onUpdateTube(null, null, it, null); it },
                     valueRange = 0f..100f,
                     label = "Wet Mix",
-                    unit = "%"
+                    unit = "%",
+                    modifier = Modifier.weight(1f)
                 )
             }
             Box {
@@ -279,14 +285,16 @@ fun MixerScreen(
                     onValueChange = { onUpdateLimiter(it, null); it },
                     valueRange = -6f..0f,
                     label = "Ceiling",
-                    unit = "dB"
+                    unit = "dB",
+                    modifier = Modifier.weight(1f)
                 )
                 RotaryKnob(
                     value = uiState.limiter.releaseMs,
                     onValueChange = { onUpdateLimiter(null, it); it },
                     valueRange = 5f..500f,
                     label = "Release",
-                    unit = "ms"
+                    unit = "ms",
+                    modifier = Modifier.weight(1f)
                 )
             }
         }

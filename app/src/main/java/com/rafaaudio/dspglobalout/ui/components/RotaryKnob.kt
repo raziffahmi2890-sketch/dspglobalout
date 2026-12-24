@@ -58,7 +58,9 @@ fun RotaryKnob(
     val disabledAlpha = if (enabled) 1f else 0.38f
 
     Column(
-        modifier = modifier.width(maxOf(size, 80.dp)),
+        modifier = modifier
+            .widthIn(min = 0.dp, max = maxOf(size, 80.dp))
+            .fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
