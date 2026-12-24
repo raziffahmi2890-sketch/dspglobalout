@@ -2,14 +2,9 @@ name: Release APK
 
 on:
   push:
-    tags:
-      - "v*"
+    branches:
+      - "main"
   workflow_dispatch:
-    inputs:
-      release_tag:
-        description: "Tag to release (leave blank to use the current tag or auto-bump version)"
-        required: false
-        type: string
 
 permissions:
   contents: write
@@ -25,46 +20,33 @@ jobs:
 
       - name: Resolve release tag
         id: resolve-tag
-        env:
-          INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
-          TAG="${INPUT_RELEASE_TAG:-}"
-          TAG="${TAG#"${TAG%%[![:space:]]*}"}"
-          TAG="${TAG%"${TAG##*[![:space:]]}"}"
-
-          if [[ "$TAG" == *$'\n'* || "$TAG" == *$'\r'* ]]; then
-            echo "::error::release_tag must be a single line."
-            exit 1
-          fi
-
-          if [[ -z "$TAG" ]]; then
-            if [[ "${GITHUB_REF_TYPE:-}" == "tag" && -n "${GITHUB_REF_NAME:-}" ]]; then
-              TAG="$GITHUB_REF_NAME"
+          if [[ "${GITHUB_REF_TYPE:-}" == "tag" && -n "${GITHUB_REF_NAME:-}" ]]; then
+            TAG="$GITHUB_REF_NAME"
+          else
+            LATEST_TAG="$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n1 || true)"
+            if [[ -n "$LATEST_TAG" && "$LATEST_TAG" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+              MAJOR="${BASH_REMATCH[1]}"
+              MINOR="${BASH_REMATCH[2]}"
+              PATCH=$((10#${BASH_REMATCH[3]} + 1))
+              TAG="v${MAJOR}.${MINOR}.${PATCH}"
             else
-              LATEST_TAG="$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n1 || true)"
-              if [[ -n "$LATEST_TAG" && "$LATEST_TAG" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+              TAG="v1.0.0"
+            fi
+
+            while git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null 2>&1; do
+              if [[ "$TAG" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
                 MAJOR="${BASH_REMATCH[1]}"
                 MINOR="${BASH_REMATCH[2]}"
                 PATCH=$((10#${BASH_REMATCH[3]} + 1))
                 TAG="v${MAJOR}.${MINOR}.${PATCH}"
               else
-                TAG="v1.0.0"
+                TAG="${TAG}-$(date -u +%Y%m%d%H%M%S)"
+                break
               fi
+            done
 
-              while git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null 2>&1; do
-                if [[ "$TAG" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
-                  MAJOR="${BASH_REMATCH[1]}"
-                  MINOR="${BASH_REMATCH[2]}"
-                  PATCH=$((10#${BASH_REMATCH[3]} + 1))
-                  TAG="v${MAJOR}.${MINOR}.${PATCH}"
-                else
-                  TAG="${TAG}-$(date -u +%Y%m%d%H%M%S)"
-                  break
-                fi
-              done
-
-              echo "::notice::No release_tag provided on branch run; using auto-generated tag: ${TAG}"
-            fi
+            echo "::notice::Using auto-generated tag: ${TAG}"
           fi
 
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
