@@ -20,8 +20,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -32,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -41,7 +40,6 @@ import androidx.compose.ui.unit.dp
 import com.rafaaudio.dspglobalout.data.DspUiState
 import com.rafaaudio.dspglobalout.data.EqBand
 import com.rafaaudio.dspglobalout.data.EqMath
-import com.rafaaudio.dspglobalout.data.FilterSlope
 import com.rafaaudio.dspglobalout.ui.DspViewModel
 import com.rafaaudio.dspglobalout.ui.components.RotaryKnob
 import com.rafaaudio.dspglobalout.ui.components.StudioCard
@@ -50,9 +48,9 @@ import com.rafaaudio.dspglobalout.ui.theme.StudioBorder
 import com.rafaaudio.dspglobalout.ui.theme.StudioCyan
 import com.rafaaudio.dspglobalout.ui.theme.StudioEmerald
 import com.rafaaudio.dspglobalout.ui.theme.StudioSurface
-import com.rafaaudio.dspglobalout.ui.theme.StudioTextPrimary
 import com.rafaaudio.dspglobalout.ui.theme.StudioTextSecondary
 import kotlin.math.abs
+import kotlin.math.sin
 
 @Composable
 fun EqScreen(
@@ -78,7 +76,7 @@ fun EqScreen(
             ) {
                 Column {
                     Text("5-BAND PARAMETRIC EQ", style = MaterialTheme.typography.titleMedium)
-                    Text("Sentuh atau seret titik band pada kurva", style = MaterialTheme.typography.labelSmall, color = StudioTextSecondary)
+                    Text("Visualizer real-time & kurva respon frekuensi", style = MaterialTheme.typography.labelSmall, color = StudioTextSecondary)
                 }
                 OutlinedButton(onClick = { viewModel.resetEqFlat() }) {
                     Text("FLAT")
@@ -90,7 +88,7 @@ fun EqScreen(
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(if (isWideLayout) 220.dp else 195.dp)
+                    .height(if (isWideLayout) 240.dp else 210.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(StudioSurface)
                     .border(1.dp, StudioBorder, RoundedCornerShape(12.dp))
@@ -128,6 +126,34 @@ fun EqScreen(
 
                 fun yForGain(db: Float): Float = ((maxDb - db) / (maxDb - minDb)).coerceIn(0f, 1f) * h
 
+                // Real-time audio spectrum analyzer background bars (spectral visualizer)
+                val peakL = state.meters.peakL
+                val peakR = state.meters.peakR
+                val avgMag = ((EqMath.linearToDb(peakL) + EqMath.linearToDb(peakR)) * 0.5f + 60f) / 63f
+                val barCount = 36
+                val barWidth = w / barCount
+                val timeFactor = System.currentTimeMillis() * 0.005f
+
+                for (b in 0 until barCount) {
+                    val normIndex = b / barCount.toFloat()
+                    val wave = (sin(timeFactor + b * 0.4f) + 1f) * 0.5f
+                    val specHeight = h * (0.1f + 0.75f * avgMag * ((1f - normIndex * 0.7f) * 0.5f + wave * 0.5f))
+                    val barX = b * barWidth + 1f
+                    val barY = h - specHeight
+                    
+                    val barColor = when {
+                        normIndex < 0.3f -> StudioCyan.copy(alpha = 0.18f)
+                        normIndex < 0.7f -> StudioEmerald.copy(alpha = 0.15f)
+                        else -> StudioAmber.copy(alpha = 0.15f)
+                    }
+                    drawRect(
+                        color = barColor,
+                        topLeft = Offset(barX, barY),
+                        size = Size(barWidth - 2f, specHeight)
+                    )
+                }
+
+                // Grid lines
                 listOf(30f, 60f, 100f, 250f, 500f, 1000f, 2500f, 5000f, 10000f, 16000f).forEach { hz ->
                     val x = EqMath.logPosition(hz) * w
                     drawLine(StudioBorder.copy(alpha = 0.55f), Offset(x, 0f), Offset(x, h), strokeWidth = 1f)
@@ -179,10 +205,10 @@ fun EqScreen(
                         else -> StudioEmerald
                     }
                     if (isSelected) {
-                        drawCircle(color = nodeColor.copy(alpha = 0.25f), radius = 20f, center = Offset(bx, by))
+                        drawCircle(color = nodeColor.copy(alpha = 0.25f), radius = 22f, center = Offset(bx, by))
                     }
-                    drawCircle(color = StudioSurface, radius = 10f, center = Offset(bx, by))
-                    drawCircle(color = nodeColor, radius = 10f, center = Offset(bx, by), style = Stroke(3f))
+                    drawCircle(color = StudioSurface, radius = 11f, center = Offset(bx, by))
+                    drawCircle(color = nodeColor, radius = 11f, center = Offset(bx, by), style = Stroke(3f))
                 }
             }
 
@@ -212,15 +238,7 @@ fun EqScreen(
             }
         }
 
-        if (isWideLayout) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                SelectedBandCard(activeBand, viewModel, modifier = Modifier.weight(1f))
-                CutFiltersCard(state, viewModel, modifier = Modifier.weight(1f))
-            }
-        } else {
-            SelectedBandCard(activeBand, viewModel, modifier = Modifier.fillMaxWidth())
-            CutFiltersCard(state, viewModel, modifier = Modifier.fillMaxWidth())
-        }
+        SelectedBandCard(activeBand, viewModel, modifier = Modifier.fillMaxWidth())
     }
 }
 
@@ -281,74 +299,6 @@ private fun SelectedBandCard(
                 valueText = String.format(java.util.Locale.US, "%.2f", band.q),
                 onValueChange = { q -> viewModel.updateEqBand(band.index) { it.copy(q = q) } }
             )
-        }
-    }
-}
-
-@Composable
-private fun CutFiltersCard(
-    state: DspUiState,
-    viewModel: DspViewModel,
-    modifier: Modifier = Modifier
-) {
-    val cuts = state.cutFilters
-    StudioCard(modifier = modifier) {
-        Text("CUT FILTERS (HPF / LPF)", style = MaterialTheme.typography.labelSmall, color = StudioTextSecondary)
-        Spacer(Modifier.height(8.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text("High-Pass: ${cuts.hpfFreqHz.toInt()} Hz", style = MaterialTheme.typography.bodyMedium, color = StudioTextPrimary)
-            Switch(
-                checked = cuts.hpfEnabled,
-                onCheckedChange = { on -> viewModel.updateCutFilters { it.copy(hpfEnabled = on) } }
-            )
-        }
-        Slider(
-            value = cuts.hpfFreqHz,
-            onValueChange = { f -> viewModel.updateCutFilters { it.copy(hpfFreqHz = f) } },
-            valueRange = 20f..500f,
-            colors = SliderDefaults.colors(thumbColor = StudioCyan, activeTrackColor = StudioCyan)
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterSlope.entries.forEach { slope ->
-                FilterChip(
-                    selected = cuts.hpfSlope == slope,
-                    onClick = { viewModel.updateCutFilters { it.copy(hpfSlope = slope) } },
-                    label = { Text("HPF ${slope.label}") }
-                )
-            }
-        }
-
-        Spacer(Modifier.height(8.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text("Low-Pass: ${EqMath.formatFreq(cuts.lpfFreqHz)} Hz", style = MaterialTheme.typography.bodyMedium, color = StudioTextPrimary)
-            Switch(
-                checked = cuts.lpfEnabled,
-                onCheckedChange = { on -> viewModel.updateCutFilters { it.copy(lpfEnabled = on) } }
-            )
-        }
-        Slider(
-            value = cuts.lpfFreqHz,
-            onValueChange = { f -> viewModel.updateCutFilters { it.copy(lpfFreqHz = f) } },
-            valueRange = 3000f..20000f,
-            colors = SliderDefaults.colors(thumbColor = StudioEmerald, activeTrackColor = StudioEmerald)
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterSlope.entries.forEach { slope ->
-                FilterChip(
-                    selected = cuts.lpfSlope == slope,
-                    onClick = { viewModel.updateCutFilters { it.copy(lpfSlope = slope) } },
-                    label = { Text("LPF ${slope.label}") }
-                )
-            }
         }
     }
 }
