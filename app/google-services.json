@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "1017455340888",
+    "project_id": "gen-lang-client-0237075577",
+    "storage_bucket": "gen-lang-client-0237075577.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1017455340888:android:53cccf29f4607e3853492d",
+        "android_client_info": {
+          "package_name": "com.aistudio.pulsedsp.vqrtxm"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCPKIOuveIkSvon9T0A8ev3tKtKYxnwiHU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1017455340888:android:ef84337e6fd8403653492d",
+        "android_client_info": {
+          "package_name": "com.rafaaudio.dspglobalout"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCPKIOuveIkSvon9T0A8ev3tKtKYxnwiHU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
