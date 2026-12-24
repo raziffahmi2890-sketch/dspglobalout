@@ -4,6 +4,7 @@ on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -16,6 +17,28 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
+      - name: Resolve latest release tag
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
+            release_tag="$GITHUB_REF_NAME"
+          else
+            release_tag="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.tag_name')"
+            git checkout --detach "refs/tags/$release_tag"
+          fi
+
+          app_version="$(sed -nE 's/^[[:space:]]*versionName = "([^"]+)".*/\1/p' app/build.gradle.kts | head -n 1)"
+          if [[ -z "$app_version" || "$release_tag" != "v$app_version" ]]; then
+            echo "::error::Release tag $release_tag must match app versionName v$app_version."
+            exit 1
+          fi
+
+          echo "tag_name=$release_tag" >> "$GITHUB_OUTPUT"
+          echo "asset_name=dspglobalout-$release_tag.apk" >> "$GITHUB_OUTPUT"
 
       - name: Set up JDK
         uses: actions/setup-java@v4
@@ -33,14 +56,18 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Build installable APK
+        env:
+          APK_NAME: ${{ steps.release.outputs.asset_name }}
         run: |
           chmod +x gradlew
-          ./gradlew :app:assembleDebug --no-daemon
-          cp app/build/outputs/apk/debug/app-debug.apk "dspglobalout-${GITHUB_REF_NAME}.apk"
+          ./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon
+          test -s app/build/outputs/apk/debug/app-debug.apk
+          cp app/build/outputs/apk/debug/app-debug.apk "$APK_NAME"
 
       - name: Generate release notes with Gemini CLI
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag_name }}
         run: |
           : > release-notes.md
           if [[ -z "$GEMINI_API_KEY" ]]; then
@@ -53,7 +80,7 @@ jobs:
             exit 0
           fi
 
-          if ! bash scripts/generate-release-notes.sh "$GITHUB_REF_NAME" > release-notes.md; then
+          if ! bash scripts/generate-release-notes.sh "$RELEASE_TAG" > release-notes.md; then
             echo "::warning::Gemini CLI note generation failed; using GitHub-generated release notes."
             : > release-notes.md
           fi
@@ -61,7 +88,27 @@ jobs:
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          name: DSP GlobalOut ${{ github.ref_name }}
+          tag_name: ${{ steps.release.outputs.tag_name }}
+          name: DSP GlobalOut ${{ steps.release.outputs.tag_name }}
           generate_release_notes: true
           body_path: release-notes.md
-          files: dspglobalout-${{ github.ref_name }}.apk
+          files: ${{ steps.release.outputs.asset_name }}
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          make_latest: true
+
+      - name: Verify latest release APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag_name }}
+          APK_NAME: ${{ steps.release.outputs.asset_name }}
+        run: |
+          set -euo pipefail
+          latest_tag="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.tag_name')"
+          if [[ "$latest_tag" != "$RELEASE_TAG" ]]; then
+            echo "::error::Expected latest release $RELEASE_TAG, got $latest_tag."
+            exit 1
+          fi
+
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" \
+            --jq '.assets[].name' | grep -Fx "$APK_NAME" >/dev/null
