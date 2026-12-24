@@ -1,5 +1,8 @@
 package com.rafaaudio.dspglobalout
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -30,11 +33,17 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.rafaaudio.dspglobalout.data.ReleaseNotes
+import com.rafaaudio.dspglobalout.data.ReleaseNotesRepository
+import com.rafaaudio.dspglobalout.ui.components.ReleaseNotesDialog
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.sin
@@ -123,6 +132,53 @@ fun DspGlobalOutScreen() {
     var dynamicsEnabled by remember { mutableStateOf(true) }
     var masterGainNorm by remember { mutableFloatStateOf(0.8f) } // ~0.0 dB
     var selectedTab by remember { mutableIntStateOf(2) }
+    val context = LocalContext.current
+    val releaseRepository = remember { ReleaseNotesRepository() }
+    val releasePreferences = remember(context) {
+        context.getSharedPreferences("release_notes", Context.MODE_PRIVATE)
+    }
+    val coroutineScope = rememberCoroutineScope()
+    var releaseNotes by remember { mutableStateOf<ReleaseNotes?>(null) }
+    var releaseNotesLoading by remember { mutableStateOf(false) }
+    var releaseNotesError by remember { mutableStateOf<String?>(null) }
+    var showReleaseNotes by remember { mutableStateOf(false) }
+    var hasUnreadRelease by remember { mutableStateOf(false) }
+
+    fun refreshReleaseNotes() {
+        if (releaseNotesLoading) return
+        coroutineScope.launch {
+            releaseNotesLoading = true
+            releaseNotesError = null
+            try {
+                val latestRelease = releaseRepository.fetchLatestRelease()
+                releaseNotes = latestRelease
+                if (latestRelease != null &&
+                    releasePreferences.getString("last_seen_tag", null) != latestRelease.tagName
+                ) {
+                    hasUnreadRelease = true
+                    showReleaseNotes = true
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                releaseNotesError = error.message ?: "Periksa koneksi internet Anda."
+            } finally {
+                releaseNotesLoading = false
+            }
+        }
+    }
+
+    fun dismissReleaseNotes() {
+        releaseNotes?.let { notes ->
+            releasePreferences.edit().putString("last_seen_tag", notes.tagName).apply()
+        }
+        hasUnreadRelease = false
+        showReleaseNotes = false
+    }
+
+    LaunchedEffect(Unit) {
+        refreshReleaseNotes()
+    }
 
     // 8 Rotary Knobs (0f..1f)
     var thrNorm by remember { mutableFloatStateOf(0.70f) }      // -18 dB
@@ -179,6 +235,21 @@ fun DspGlobalOutScreen() {
     val masterText = String.format(Locale.US, "%+.1f dB", masterGainDb)
     val grText = String.format(Locale.US, "%.1f dB", grDb)
 
+    if (showReleaseNotes) {
+        ReleaseNotesDialog(
+            releaseNotes = releaseNotes,
+            isLoading = releaseNotesLoading,
+            error = releaseNotesError,
+            onRetry = ::refreshReleaseNotes,
+            onOpenRelease = {
+                releaseNotes?.let { notes ->
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(notes.url)))
+                }
+            },
+            onDismiss = ::dismissReleaseNotes
+        )
+    }
+
     Scaffold(
         containerColor = BgDark,
         bottomBar = { DspBottomNavBar(selectedTab) { selectedTab = it } }
@@ -203,23 +274,46 @@ fun DspGlobalOutScreen() {
                     Text("DSP Global Out", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 }
 
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .border(1.dp, AccentAmber, RoundedCornerShape(50))
-                        .background(if (bypassEnabled) AccentAmber.copy(alpha = 0.25f) else Color.Transparent)
-                        .clickable { bypassEnabled = !bypassEnabled }
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("BYPASS", color = AccentAmber, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Box(
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    BadgedBox(
+                        badge = {
+                            if (hasUnreadRelease) {
+                                Badge { Text("!") }
+                            }
+                        }
+                    ) {
+                        IconButton(
+                            onClick = {
+                                showReleaseNotes = true
+                                if (!releaseNotesLoading) refreshReleaseNotes()
+                            }
+                        ) {
+                            Icon(
+                                Icons.Default.NewReleases,
+                                contentDescription = "Catatan rilis",
+                                tint = AccentCyan
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Row(
                         modifier = Modifier
-                            .size(18.dp)
-                            .clip(CircleShape)
-                            .background(if (bypassEnabled) AccentAmber else AccentAmber.copy(alpha = 0.5f))
-                    )
+                            .clip(RoundedCornerShape(50))
+                            .border(1.dp, AccentAmber, RoundedCornerShape(50))
+                            .background(if (bypassEnabled) AccentAmber.copy(alpha = 0.25f) else Color.Transparent)
+                            .clickable { bypassEnabled = !bypassEnabled }
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("BYPASS", color = AccentAmber, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clip(CircleShape)
+                                .background(if (bypassEnabled) AccentAmber else AccentAmber.copy(alpha = 0.5f))
+                        )
+                    }
                 }
             }
 

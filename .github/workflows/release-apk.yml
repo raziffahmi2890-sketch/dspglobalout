@@ -14,6 +14,8 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up JDK
         uses: actions/setup-java@v4
@@ -22,7 +24,7 @@ jobs:
           java-version: "17"
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
 
       - name: Install Android build tools
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "cmake;3.22.1" "ndk;27.0.12077973"
@@ -36,9 +38,30 @@ jobs:
           ./gradlew :app:assembleDebug --no-daemon
           cp app/build/outputs/apk/debug/app-debug.apk "dspglobalout-${GITHUB_REF_NAME}.apk"
 
+      - name: Generate release notes with Gemini CLI
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          : > release-notes.md
+          if [[ -z "$GEMINI_API_KEY" ]]; then
+            echo "GEMINI_API_KEY is not configured; GitHub will generate release notes."
+            exit 0
+          fi
+
+          if ! npm install --global @google/gemini-cli@0.74.1; then
+            echo "::warning::Gemini CLI installation failed; using GitHub-generated release notes."
+            exit 0
+          fi
+
+          if ! bash scripts/generate-release-notes.sh "$GITHUB_REF_NAME" > release-notes.md; then
+            echo "::warning::Gemini CLI note generation failed; using GitHub-generated release notes."
+            : > release-notes.md
+          fi
+
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
           name: DSP GlobalOut ${{ github.ref_name }}
           generate_release_notes: true
+          body_path: release-notes.md
           files: dspglobalout-${{ github.ref_name }}.apk

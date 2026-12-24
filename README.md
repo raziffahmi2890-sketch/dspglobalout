@@ -1,1 +1,59 @@
-fhd
+# DSP GlobalOut
+
+DSP GlobalOut adalah aplikasi pemrosesan audio Android dengan mesin audio native C++ berbasis [Oboe](https://github.com/google/oboe). Antarmukanya menyediakan meter level audio real-time dan kontrol untuk dinamika, output utama, routing, serta efek audio.
+
+## Fitur
+
+- Mesin audio native berlatensi rendah
+- Kontrol dynamics dan master limiter: threshold, ratio, attack, release, ceiling, makeup gain, knee, dan mix
+- Meter peak kiri/kanan dan gain reduction real-time
+- Kontrol routing audio dan modul
+- Layar parametric EQ, stereo imager, tube warmth, limiter, dan preset
+- Catatan rilis otomatis di aplikasi untuk rilis GitHub yang baru dipublikasikan
+
+## Persyaratan
+
+- Android Studio dengan Android SDK Platform 35
+- JDK 17
+- Android NDK dan CMake 3.22.1
+- Android 9 (API 28) atau lebih baru
+
+## Build dan pengujian
+
+Linux atau macOS:
+
+```sh
+bash ./gradlew :app:testDebugUnitTest :app:assembleDebug
+```
+
+Windows:
+
+```bat
+gradlew.bat :app:testDebugUnitTest :app:assembleDebug
+```
+
+APK debug tersedia di `app/build/outputs/apk/debug/app-debug.apk`.
+
+## Catatan rilis di aplikasi
+
+Saat aplikasi dibuka, aplikasi memeriksa GitHub Release terbaru di repositori ini. Jika tag rilis belum pernah ditampilkan pada instalasi tersebut, judul dan catatan rilis akan muncul otomatis. Tombol catatan rilis di header aplikasi dapat digunakan untuk memeriksa pembaruan dan membukanya kembali. Koneksi internet diperlukan untuk memeriksa rilis.
+
+Untuk menerbitkan pembaruan, cantumkan perubahan fitur dan perbaikan yang terlihat pengguna di catatan rilis, lalu push tag versi, misalnya `v1.1`. Workflow `Release APK` akan membuat APK dan menerbitkan rilis dengan catatan yang dibuat GitHub. Aplikasi akan menampilkan catatan rilis tersebut saat pemeriksaan berikutnya.
+
+### Catatan rilis dengan Gemini CLI
+
+Workflow rilis dapat membuat ringkasan berbahasa Indonesia dengan Gemini CLI dari judul commit sejak tag sebelumnya. Agar aktif, tambahkan secret Actions bernama `GEMINI_API_KEY` di pengaturan repositori. Workflow memasang Gemini CLI versi `0.74.1` hanya saat secret tersedia dan mengirimkan judul commit saja. Jika secret tidak tersedia atau proses Gemini gagal, rilis tetap dibuat dengan catatan otomatis GitHub.
+
+Untuk membuat catatan secara lokal, pasang dan autentikasi Gemini CLI sesuai [panduan resminya](https://geminicli.com/docs/get-started/installation/), lalu jalankan:
+
+```sh
+GEMINI_API_KEY=... bash scripts/generate-release-notes.sh v1.1
+```
+
+## Struktur proyek
+
+- `app/src/main/java/` — aplikasi Android, UI Compose, dan state
+- `app/src/main/cpp/` — mesin audio native C++
+- `scripts/generate-release-notes.sh` — generator catatan rilis Gemini CLI
+- `.github/workflows/main.yml` — workflow build dan pengujian
+- `.github/workflows/release-apk.yml` — workflow rilis APK berdasarkan tag
