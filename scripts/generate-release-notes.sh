@@ -19,16 +19,20 @@ if ! command -v "$gemini_cli" >/dev/null 2>&1; then
 fi
 
 tag_ref="refs/tags/$tag"
-target_commit="$(git rev-parse --verify --quiet "$tag_ref^{commit}")" || {
+if target_commit="$(git rev-parse --verify --quiet "$tag_ref^{commit}")"; then
+  :
+elif [[ "${GITHUB_EVENT_NAME:-}" == "workflow_dispatch" && "${GITHUB_REF_TYPE:-}" != "tag" ]]; then
+  target_commit="$(git rev-parse --verify HEAD)"
+else
   echo "Tag not found: $tag" >&2
   exit 2
-}
+fi
 
 previous_tag="$(git describe --tags --abbrev=0 "${target_commit}^" 2>/dev/null || true)"
 if [[ -n "$previous_tag" ]]; then
-  commit_range="$previous_tag..$tag"
+  commit_range="$previous_tag..$target_commit"
 else
-  commit_range="$tag"
+  commit_range="$target_commit"
 fi
 
 commits="$(git log --no-merges --format='- %s' "$commit_range")"

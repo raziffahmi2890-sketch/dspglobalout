@@ -57,7 +57,7 @@ APK debug tersedia di `app/build/outputs/apk/debug/app-debug.apk`.
 
 ### Build dan publikasi rilis
 
-`scripts/build-and-release.sh` menjalankan unit test, membangun APK release, menandatanganinya dengan kunci sementara, lalu membuat atau memperbarui GitHub Release beserta APK. Workflow `Release APK` memanggil skrip yang sama saat tag `v*` didorong; jalankan manual untuk membangun ulang rilis terbaru. Tag rilis harus cocok dengan `versionName` aplikasi.
+`scripts/build-and-release.sh` menjalankan unit test, membangun APK release, menandatanganinya dengan kunci sementara, lalu membuat atau memperbarui GitHub Release beserta APK. Workflow `Release APK` memanggil skrip yang sama saat tag `v*` didorong. Saat dijalankan manual dari branch, isi input `release_tag` dengan versi yang cocok dengan `versionName`; skrip membangun dari branch terpilih, atau checkout tag jika tag itu sudah ada. Tag baru dibuat pada commit yang dibangun. Jika workflow dijalankan pada ref tag, input boleh dikosongkan. Gemini CLI membuat catatan dari commit sejak tag sebelumnya; jika tag belum dibuat, generator menggunakan commit workflow saat ini.
 
 Untuk membangun dan menandatangani APK lokal tanpa menerbitkannya, jalankan:
 

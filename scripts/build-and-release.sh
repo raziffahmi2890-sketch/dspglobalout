@@ -26,11 +26,8 @@ if [[ "$build_only" == true ]]; then
 elif [[ -z "$release_tag" && "${GITHUB_REF_TYPE:-}" == "tag" ]]; then
   release_tag="$GITHUB_REF_NAME"
 elif [[ -z "$release_tag" && "${GITHUB_EVENT_NAME:-}" == "workflow_dispatch" ]]; then
-  : "${GITHUB_REPOSITORY:?GITHUB_REPOSITORY is required for workflow_dispatch}"
-  release_tag="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.tag_name')"
-  git fetch --tags --force
-  git checkout --detach "refs/tags/$release_tag"
-  app_version="$(sed -nE 's/^[[:space:]]*versionName = "([^"]+)".*/\1/p' app/build.gradle.kts | head -n 1)"
+  echo "For manual runs from a branch, set the release_tag input or select a tag as the workflow ref." >&2
+  exit 2
 elif [[ -z "$release_tag" ]]; then
   echo "Use --build-only locally or run this script from a release tag." >&2
   exit 2
@@ -40,11 +37,21 @@ if [[ ! "$release_tag" =~ ^v[[:alnum:]._-]+$ ]]; then
   echo "Invalid release tag: $release_tag" >&2
   exit 2
 fi
+
+if [[ "${GITHUB_EVENT_NAME:-}" == "workflow_dispatch" ]]; then
+  git fetch --tags --force
+  if git rev-parse --verify --quiet "refs/tags/$release_tag^{commit}" >/dev/null; then
+    git checkout --detach "refs/tags/$release_tag"
+  fi
+  app_version="$(sed -nE 's/^[[:space:]]*versionName = "([^"]+)".*/\1/p' app/build.gradle.kts | head -n 1)"
+fi
+
 if [[ "$release_tag" != "v$app_version" ]]; then
   echo "Release tag $release_tag must match app version v$app_version." >&2
   exit 1
 fi
 
+release_target="$(git rev-parse HEAD)"
 asset_name="dspglobalout-$release_tag.apk"
 unsigned_apk="app/build/outputs/apk/release/app-release-unsigned.apk"
 
@@ -144,6 +151,7 @@ else
     gh release create "$release_tag" "$asset_name"
     --title "$title"
     --latest
+    --target "$release_target"
     --repo "$GITHUB_REPOSITORY"
   )
   if [[ -s "$notes_file" ]]; then

@@ -5,6 +5,11 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Tag to release (leave blank when running the workflow on a tag)"
+        required: false
+        type: string
 
 permissions:
   contents: write
@@ -49,3 +54,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
