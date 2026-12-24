@@ -1,19 +1,62 @@
-name: Release APK
+name: Release Signed APK
 
 on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag/release name"
+        required: false
+        default: "manual"
 
 permissions:
   contents: write
+
+env:
+  ANDROID_KEYSTORE_PATH: ${{ github.workspace }}/release-keystore.jks
+  ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || 'dspglobalout-release' }}
+  ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || 'dspglobalout' }}
+  ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD || 'dspglobalout-release' }}
 
 jobs:
   build-and-release:
     runs-on: ubuntu-latest
     steps:
+      - name: Progress - checkout
+        run: |
+          echo "::notice title=Build started::Preparing signed release for ${GITHUB_REF_NAME:-manual}"
+          echo "## Build Progress" >> "$GITHUB_STEP_SUMMARY"
+          echo "- [x] Workflow started" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Checkout source
         uses: actions/checkout@v4
+
+      - name: Resolve release name
+        id: release_name
+        env:
+          MANUAL_TAG: ${{ inputs.tag }}
+        run: |
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            RELEASE_TAG="${GITHUB_REF_NAME}"
+          elif [ -n "$MANUAL_TAG" ] && [ "$MANUAL_TAG" != "manual" ]; then
+            RELEASE_TAG="$MANUAL_TAG"
+          else
+            RELEASE_TAG="manual-${GITHUB_RUN_NUMBER}"
+          fi
+          if [[ ! "$RELEASE_TAG" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+            echo "::error title=Invalid release tag::Use letters, numbers, dots, underscores, or hyphens."
+            exit 1
+          fi
+          echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+          echo "::notice title=Release target::$RELEASE_TAG"
+          {
+            echo "- [x] Release target selected: \`$RELEASE_TAG\`"
+            echo "- [ ] Android SDK and build tools ready"
+            echo "- [ ] APK signed and verified"
+            echo "- [ ] APK uploaded to GitHub Release"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Set up JDK
         uses: actions/setup-java@v4
@@ -25,20 +68,108 @@ jobs:
         uses: android-actions/setup-android@v3
 
       - name: Install Android build tools
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "cmake;3.22.1" "ndk;27.0.12077973"
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "cmake;3.22.1" "ndk;27.0.12077973"
+          echo "::notice title=Android SDK ready::Required Android build tools are installed"
+          echo "- [x] Android SDK and build tools ready" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build installable APK
+      - name: Progress - signing setup
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
-          chmod +x gradlew
-          ./gradlew :app:assembleDebug --no-daemon
-          cp app/build/outputs/apk/debug/app-debug.apk "dspglobalout-${GITHUB_REF_NAME}.apk"
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "Using repository signing keystore."
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_PATH"
+          else
+            echo "::warning title=Temporary signing key::ANDROID_KEYSTORE_BASE64 is not configured. A temporary release keystore will be generated for this run."
+            keytool -genkeypair -v \
+              -keystore "$ANDROID_KEYSTORE_PATH" \
+              -storepass "$ANDROID_KEYSTORE_PASSWORD" \
+              -keypass "$ANDROID_KEY_PASSWORD" \
+              -alias "$ANDROID_KEY_ALIAS" \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=DSP GlobalOut, OU=Mobile, O=RafAudio, L=Unknown, ST=Unknown, C=US" \
+              >/dev/null
+          fi
+          test -s "$ANDROID_KEYSTORE_PATH"
+          echo "::notice title=Signing ready::Release keystore is ready"
+          echo "- [x] Signing keystore prepared" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Publish GitHub release
+      - name: Build and test signed release
+        env:
+          VERSION_NAME: ${{ steps.release_name.outputs.tag }}
+          VERSION_CODE: ${{ github.run_number }}
+        run: |
+          echo "::notice title=Building::Running unit tests and assembling signed release APK"
+          chmod +x gradlew
+          ./gradlew :app:testDebugUnitTest :app:assembleRelease --no-daemon
+          echo "- [x] Unit tests passed" >> "$GITHUB_STEP_SUMMARY"
+          echo "- [x] Signed release APK assembled" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify APK signature
+        env:
+          RELEASE_TAG: ${{ steps.release_name.outputs.tag }}
+        run: |
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          "${ANDROID_SDK_ROOT}/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
+          cp "$APK" "dspglobalout-${RELEASE_TAG}.apk"
+          sha256sum "dspglobalout-${RELEASE_TAG}.apk" \
+            > "dspglobalout-${RELEASE_TAG}.sha256"
+          echo "::notice title=Signature verified::APK is signed and verified"
+          echo "- [x] APK signature verified" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload signed APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dspglobalout-signed-${{ github.run_number }}
+          if-no-files-found: error
+          retention-days: 30
+          path: |
+            dspglobalout-*.apk
+            dspglobalout-*.sha256
+
+      - name: Publish or update GitHub release
+        id: publish
         uses: softprops/action-gh-release@v2
         with:
-          name: DSP GlobalOut ${{ github.ref_name }}
+          tag_name: ${{ steps.release_name.outputs.tag }}
+          name: DSP GlobalOut ${{ steps.release_name.outputs.tag }}
           generate_release_notes: true
-          files: dspglobalout-${{ github.ref_name }}.apk
+          draft: false
+          prerelease: false
+          make_latest: true
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          files: |
+            dspglobalout-*.apk
+            dspglobalout-*.sha256
+
+      - name: Notify release result
+        if: always()
+        env:
+          RELEASE_TAG: ${{ steps.release_name.outputs.tag }}
+          RELEASE_URL: ${{ steps.publish.outputs.url }}
+          WORKFLOW_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ "${{ job.status }}" = "success" ]; then
+            echo "::notice title=Release uploaded::Signed APK and SHA-256 were published for ${RELEASE_TAG}"
+            {
+              echo "- [x] APK uploaded to GitHub Release"
+              echo
+              echo "### Release published"
+              echo "- Release: [${RELEASE_TAG}](${RELEASE_URL})"
+              echo "- Workflow: [View build and upload logs](${WORKFLOW_URL})"
+              echo "- Files: \`dspglobalout-${RELEASE_TAG}.apk\`, \`dspglobalout-${RELEASE_TAG}.sha256\`"
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::error title=Release failed::Build or upload failed for ${RELEASE_TAG:-unknown}. See workflow logs: ${WORKFLOW_URL}"
+            {
+              echo "- [ ] APK upload/release failed"
+              echo "- Workflow: [View failure logs](${WORKFLOW_URL})"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi

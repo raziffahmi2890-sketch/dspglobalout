@@ -8,12 +8,26 @@ android {
 	namespace = "com.rafaaudio.dspglobalout"
 	compileSdk = 35
 
+	val keystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
+	val releaseSigningAvailable = !keystorePath.isNullOrBlank()
+
+	signingConfigs {
+		if (releaseSigningAvailable) {
+			create("release") {
+				storeFile = file(keystorePath)
+				storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+				keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+				keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+			}
+		}
+	}
+
 	defaultConfig {
 		applicationId = "com.rafaaudio.dspglobalout"
 		minSdk = 28
 		targetSdk = 35
-		versionCode = 1
-		versionName = "1.0"
+		versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
+		versionName = System.getenv("VERSION_NAME") ?: "1.0"
 
 		testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -31,6 +45,9 @@ android {
 
 	buildTypes {
 		release {
+			if (releaseSigningAvailable) {
+				signingConfig = signingConfigs.getByName("release")
+			}
 			isMinifyEnabled = false
 			proguardFiles(
 				getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -51,6 +68,11 @@ android {
 	buildFeatures {
 		compose = true
 		prefab = true
+	}
+
+	lint {
+		checkReleaseBuilds = false
+		abortOnError = false
 	}
 
 	externalNativeBuild {

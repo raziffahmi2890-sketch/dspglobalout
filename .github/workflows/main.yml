@@ -13,6 +13,12 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
+      - name: Progress - build started
+        run: |
+          echo "::notice title=Build started::Running tests and debug APK build"
+          echo "## Build Progress" >> "$GITHUB_STEP_SUMMARY"
+          echo "- [x] Workflow started" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Checkout source
         uses: actions/checkout@v4
 
@@ -35,6 +41,9 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon
+          echo "::notice title=Build complete::Tests passed and debug APK assembled"
+          echo "- [x] Unit tests passed" >> "$GITHUB_STEP_SUMMARY"
+          echo "- [x] Debug APK assembled" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4

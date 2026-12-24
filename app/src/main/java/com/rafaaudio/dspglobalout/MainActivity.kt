@@ -34,6 +34,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.rafaaudio.dspglobalout.data.DspUiState
+import com.rafaaudio.dspglobalout.data.PresetRepository
+import com.rafaaudio.dspglobalout.ui.screens.MainScreen
 import kotlinx.coroutines.delay
 import java.util.Locale
 import kotlin.math.cos
@@ -47,6 +50,9 @@ private val AccentGreen = Color(0xFF2ECC71)
 private val AccentAmber = Color(0xFFF3B23E)
 private val TextPrimary = Color(0xFFF0F4F8)
 private val TextSecondary = Color(0xFF8C97A6)
+
+private fun linearToDb(value: Float): Float =
+    if (value <= 0.000001f) -120f else (20f * kotlin.math.log10(value)).coerceIn(-120f, 12f)
 
 // Jembatan JNI ke C++ Oboe Engine
 object DspBridge {
@@ -93,15 +99,14 @@ object DspBridge {
             setDynamicsParams(thrDb, ratio, attMs, relMs, ceilDb, gainDb, kneeDb, mix)
         } catch (_: UnsatisfiedLinkError) {}
     }
-    fun safePeakL(): Float = if (isLoaded) getPeakLeft() else 0f
-    fun safePeakR(): Float = if (isLoaded) getPeakRight() else 0f
-    fun safeGrDb(): Float = if (isLoaded) getGainReductionDb() else 0f
+    fun safePeakL(): Float = if (isLoaded) try { getPeakLeft() } catch (_: UnsatisfiedLinkError) { 0f } else 0f
+    fun safePeakR(): Float = if (isLoaded) try { getPeakRight() } catch (_: UnsatisfiedLinkError) { 0f } else 0f
+    fun safeGrDb(): Float = if (isLoaded) try { getGainReductionDb() } catch (_: UnsatisfiedLinkError) { 0f } else 0f
 }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        DspBridge.safeStart()
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(background = BgDark, surface = CardDark)) {
                 Surface(modifier = Modifier.fillMaxSize(), color = BgDark) {
@@ -111,308 +116,156 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onDestroy() {
-        super.onDestroy()
+    override fun onStart() {
+        super.onStart()
+        DspBridge.safeStart()
+    }
+
+    override fun onStop() {
         DspBridge.safeStop()
+        super.onStop()
     }
 }
 
 @Composable
 fun DspGlobalOutScreen() {
-    var bypassEnabled by remember { mutableStateOf(false) }
-    var dynamicsEnabled by remember { mutableStateOf(true) }
-    var masterGainNorm by remember { mutableFloatStateOf(0.8f) } // ~0.0 dB
-    var selectedTab by remember { mutableIntStateOf(2) }
+    var uiState by remember { mutableStateOf(DspUiState()) }
 
-    // 8 Rotary Knobs (0f..1f)
-    var thrNorm by remember { mutableFloatStateOf(0.70f) }      // -18 dB
-    var ratioNorm by remember { mutableFloatStateOf(0.12f) }    // 3.2:1
-    var attackNorm by remember { mutableFloatStateOf(0.12f) }   // 12 ms
-    var releaseNorm by remember { mutableFloatStateOf(0.22f) }  // 120 ms
-    var ceilingNorm by remember { mutableFloatStateOf(0.98f) }  // -0.2 dB
-    var gainNorm by remember { mutableFloatStateOf(0.58f) }     // +2.0 dB
-    var kneeNorm by remember { mutableFloatStateOf(0.25f) }     // 1.5 dB
-    var mixNorm by remember { mutableFloatStateOf(1.0f) }       // 100%
-
-    // Konversi ke satuan audio asli
-    val masterGainDb = -24f + (masterGainNorm * 30f) // -24 dB s/d +6 dB
-    val thrDb = -60f + (thrNorm * 60f)
-    val ratioVal = 1f + (ratioNorm * 19f)
-    val attackMs = 0.1f + (attackNorm * 99.9f)
-    val releaseMs = 10f + (releaseNorm * 490f)
-    val ceilingDb = -12f + (ceilingNorm * 12f)
-    val makeupGainDb = -12f + (gainNorm * 24f)
-    val kneeDb = kneeNorm * 6f
-
-    // Sinkronisasi otomatis setiap parameter berubah ke C++ Oboe
-    LaunchedEffect(bypassEnabled) { DspBridge.safeSetBypass(bypassEnabled) }
-    LaunchedEffect(dynamicsEnabled) { DspBridge.safeSetDynamicsEnabled(dynamicsEnabled) }
-    LaunchedEffect(masterGainDb) { DspBridge.safeSetMasterGain(masterGainDb) }
-    LaunchedEffect(thrDb, ratioVal, attackMs, releaseMs, ceilingDb, makeupGainDb, kneeDb, mixNorm) {
+    LaunchedEffect(uiState.isBypassed) {
+        DspBridge.safeSetBypass(uiState.isBypassed)
+    }
+    LaunchedEffect(uiState.dynamics.isEnabled) {
+        DspBridge.safeSetDynamicsEnabled(uiState.dynamics.isEnabled)
+    }
+    LaunchedEffect(uiState.outputGainDb) {
+        DspBridge.safeSetMasterGain(uiState.outputGainDb)
+    }
+    LaunchedEffect(uiState.dynamics, uiState.limiter) {
+        val dynamics = uiState.dynamics
         DspBridge.safeSetParams(
-            thrDb, ratioVal, attackMs, releaseMs, ceilingDb, makeupGainDb, kneeDb, mixNorm
+            dynamics.thresholdDb,
+            dynamics.ratio,
+            dynamics.attackMs,
+            dynamics.releaseMs,
+            uiState.limiter.ceilingDb,
+            dynamics.makeupGainDb,
+            1.5f,
+            1f
         )
     }
 
-    // Metering real-time dari C++
-    var peakL by remember { mutableFloatStateOf(0.15f) }
-    var peakR by remember { mutableFloatStateOf(0.15f) }
-    var grDb by remember { mutableFloatStateOf(0f) }
-
     LaunchedEffect(Unit) {
         while (true) {
-            peakL = DspBridge.safePeakL().coerceIn(0f, 1f)
-            peakR = DspBridge.safePeakR().coerceIn(0f, 1f)
-            grDb = DspBridge.safeGrDb().coerceIn(-12f, 0f)
-            delay(40) // ~25 FPS update meter
+            val peakL = DspBridge.safePeakL().coerceIn(0f, 1f)
+            val peakR = DspBridge.safePeakR().coerceIn(0f, 1f)
+            val gainReductionDb = DspBridge.safeGrDb().coerceIn(-12f, 0f)
+            uiState = uiState.copy(
+                meters = uiState.meters.copy(
+                    peakL = linearToDb(peakL),
+                    peakR = linearToDb(peakR),
+                    gainReductionDb = gainReductionDb,
+                    truePeakMax = linearToDb(maxOf(peakL, peakR))
+                )
+            )
+            delay(40)
         }
     }
 
-    val thrText = String.format(Locale.US, "%.0f dB", thrDb)
-    val ratioText = String.format(Locale.US, "%.1f:1", ratioVal)
-    val attackText = String.format(Locale.US, "%.0f ms", attackMs)
-    val releaseText = String.format(Locale.US, "%.0f ms", releaseMs)
-    val ceilingText = String.format(Locale.US, "%.1f dB", ceilingDb)
-    val gainText = String.format(Locale.US, "%+.1f dB", makeupGainDb)
-    val kneeText = if (kneeDb < 0.4f) "Hard" else String.format(Locale.US, "Soft %.1f dB", kneeDb)
-    val mixText = "${(mixNorm * 100).toInt()}%"
-    val masterText = String.format(Locale.US, "%+.1f dB", masterGainDb)
-    val grText = String.format(Locale.US, "%.1f dB", grDb)
-
-    Scaffold(
-        containerColor = BgDark,
-        bottomBar = { DspBottomNavBar(selectedTab) { selectedTab = it } }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            // 1. Header
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.GraphicEq, contentDescription = null, tint = AccentGreen, modifier = Modifier.size(28.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("DSP Global Out", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                }
-
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .border(1.dp, AccentAmber, RoundedCornerShape(50))
-                        .background(if (bypassEnabled) AccentAmber.copy(alpha = 0.25f) else Color.Transparent)
-                        .clickable { bypassEnabled = !bypassEnabled }
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("BYPASS", color = AccentAmber, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Box(
-                        modifier = Modifier
-                            .size(18.dp)
-                            .clip(CircleShape)
-                            .background(if (bypassEnabled) AccentAmber else AccentAmber.copy(alpha = 0.5f))
-                    )
-                }
+    MainScreen(
+        uiState = uiState,
+        availablePresets = PresetRepository.defaultPresets,
+        onToggleGlobalBypass = { bypass ->
+            uiState = uiState.copy(isBypassed = bypass)
+        },
+        onOutputGainChange = { gain ->
+            uiState = uiState.copy(outputGainDb = gain)
+        },
+        onToggleDynamics = { enabled ->
+            uiState = uiState.copy(dynamics = uiState.dynamics.copy(isEnabled = enabled))
+        },
+        onToggleEq = { enabled ->
+            uiState = uiState.copy(eq = uiState.eq.copy(isEnabled = enabled))
+        },
+        onToggleImager = { enabled ->
+            uiState = uiState.copy(imager = uiState.imager.copy(isEnabled = enabled))
+        },
+        onToggleTube = { enabled ->
+            uiState = uiState.copy(tube = uiState.tube.copy(isEnabled = enabled))
+        },
+        onToggleLimiter = { enabled ->
+            uiState = uiState.copy(limiter = uiState.limiter.copy(isEnabled = enabled))
+        },
+        onUpdateDynamics = { threshold, ratio, attack, release, makeup ->
+            uiState = uiState.copy(
+                dynamics = uiState.dynamics.copy(
+                    thresholdDb = threshold ?: uiState.dynamics.thresholdDb,
+                    ratio = ratio ?: uiState.dynamics.ratio,
+                    attackMs = attack ?: uiState.dynamics.attackMs,
+                    releaseMs = release ?: uiState.dynamics.releaseMs,
+                    makeupGainDb = makeup ?: uiState.dynamics.makeupGainDb
+                )
+            )
+        },
+        onUpdateEqBand = { id, frequency, gain, q ->
+            val updatedBands = uiState.eq.bands.map { band ->
+                if (band.id == id) band.copy(
+                    frequencyHz = frequency ?: band.frequencyHz,
+                    gainDb = gain ?: band.gainDb,
+                    qFactor = q ?: band.qFactor
+                ) else band
             }
-
-            // 2. Status Chips & Master Out Slider
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        StatusChip(
-                            text = if (bypassEnabled) "Global Out: BYPASS" else "Global Out: ACTIVE",
-                            dotColor = if (bypassEnabled) AccentAmber else AccentGreen,
-                            textColor = if (bypassEnabled) AccentAmber else AccentGreen
-                        )
-                        StatusChip("48 kHz / 32-bit", null, AccentCyan)
-                    }
-                    Text("CPU: 6.4%  •  2.1 ms / 128 spl", color = TextSecondary, fontSize = 11.sp)
-                }
-
-                Column(
-                    modifier = Modifier
-                        .width(155.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(CardDark)
-                        .border(1.dp, CardBorder, RoundedCornerShape(10.dp))
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                ) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("MASTER OUT", color = TextSecondary, fontSize = 10.sp)
-                        Text(masterText, color = TextPrimary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Slider(
-                        value = masterGainNorm,
-                        onValueChange = { masterGainNorm = it },
-                        modifier = Modifier.height(22.dp),
-                        colors = SliderDefaults.colors(
-                            thumbColor = Color.LightGray,
-                            activeTrackColor = AccentCyan,
-                            inactiveTrackColor = CardBorder
-                        )
-                    )
-                }
-            }
-
-            // 3. Audio Routing Flow
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(CardDark)
-                    .border(1.dp, CardBorder, RoundedCornerShape(12.dp))
-                    .padding(12.dp)
-            ) {
-                Text("AUDIO ROUTING FLOW", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    FlowNode("System Apps", TextSecondary, CardBorder)
-                    ArrowText()
-                    FlowNode("EQ", AccentCyan, AccentCyan)
-                    ArrowText()
-                    FlowNode("4-Band Comp", AccentGreen, AccentGreen)
-                    ArrowText()
-                    FlowNode("Tube", AccentGreen, AccentGreen)
-                    ArrowText()
-                    FlowNode("Imager", AccentGreen, AccentGreen)
-                    ArrowText()
-                    FlowNode("Limiter", AccentGreen, AccentGreen)
-                    ArrowText()
-                    FlowNode("Output DAC / BT", TextSecondary, CardBorder)
-                }
-            }
-
-            // 4. Dynamics & Master Limiter
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(CardDark)
-                    .border(1.dp, CardBorder, RoundedCornerShape(12.dp))
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Timeline, contentDescription = null, tint = AccentGreen, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("DYNAMICS & MASTER LIMITER", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Switch(
-                        checked = dynamicsEnabled,
-                        onCheckedChange = { dynamicsEnabled = it },
-                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = AccentCyan)
-                    )
-                }
-
-                // Meters & Curve
-                Row(modifier = Modifier.fillMaxWidth().height(165.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Row(
-                        modifier = Modifier.weight(1.3f),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            LedMeterBar("L", peakL)
-                            LedMeterBar("R", peakR)
-                        }
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text("-14.0 LUFS", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                            Text("Integrated LUFS", color = TextSecondary, fontSize = 9.sp)
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(String.format(Locale.US, "%.1f dBFS", ceilingDb), color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                            Text("TP: $ceilingText", color = TextSecondary, fontSize = 10.sp)
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text("Momentary: -13.2 LUFS", color = TextSecondary, fontSize = 9.sp)
-                            Text("Short-Term: -13.8 LUFS", color = TextSecondary, fontSize = 9.sp)
-                        }
-                    }
-
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 6.dp)) {
-                        Text("GR", color = TextSecondary, fontSize = 9.sp)
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Box(
-                            modifier = Modifier
-                                .width(12.dp)
-                                .weight(1f)
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(Color(0xFF0E1114)),
-                            contentAlignment = Alignment.TopCenter
-                        ) {
-                            val grFill = (-grDb / 12f).coerceIn(0f, 1f)
-                            Box(modifier = Modifier.fillMaxWidth().fillMaxHeight(grFill).background(AccentAmber))
-                        }
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(grText, color = AccentAmber, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                    }
-
-                    TransferCurveGraph(
-                        thresholdNorm = thrNorm,
-                        ratioNorm = ratioNorm,
-                        modifier = Modifier
-                            .weight(1.1f)
-                            .fillMaxHeight()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xFF121519))
-                            .border(1.dp, CardBorder, RoundedCornerShape(8.dp))
-                    )
-                }
-
-                HorizontalDivider(color = CardBorder)
-
-                // 8 Rotary Knobs (Drag atas/bawah untuk memutar)
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        InteractiveRotaryKnob("THR", thrText, thrNorm, AccentCyan) { thrNorm = it }
-                        InteractiveRotaryKnob("RATIO", ratioText, ratioNorm, AccentCyan) { ratioNorm = it }
-                        InteractiveRotaryKnob("ATTACK", attackText, attackNorm, AccentCyan) { attackNorm = it }
-                        InteractiveRotaryKnob("RELEASE", releaseText, releaseNorm, AccentCyan) { releaseNorm = it }
-                    }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        InteractiveRotaryKnob("CEILING", ceilingText, ceilingNorm, AccentAmber) { ceilingNorm = it }
-                        InteractiveRotaryKnob("GAIN", gainText, gainNorm, AccentCyan) { gainNorm = it }
-                        InteractiveRotaryKnob("KNEE", kneeText, kneeNorm, AccentAmber) { kneeNorm = it }
-                        InteractiveRotaryKnob("MIX", mixText, mixNorm, AccentAmber) { mixNorm = it }
-                    }
-                }
-            }
-
-            // 5. Modules Carousel
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("MODULES (SWIPE FOR MORE)", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    ModuleCard("Parametric EQ", AccentGreen, true)
-                    ModuleCard("4-Band Comp", AccentCyan, true)
-                    ModuleCard("Stereo Imager", AccentCyan, true)
-                    ModuleCard("Tube Warmth", AccentAmber, true)
-                    ModuleCard("True-Peak", AccentAmber, false)
-                }
+            uiState = uiState.copy(eq = uiState.eq.copy(bands = updatedBands))
+        },
+        onUpdateEqCuts = { low, high ->
+            uiState = uiState.copy(
+                eq = uiState.eq.copy(
+                    lowCutHz = low ?: uiState.eq.lowCutHz,
+                    highCutHz = high ?: uiState.eq.highCutHz
+                )
+            )
+        },
+        onUpdateImager = { width, crossover, bassWidth ->
+            uiState = uiState.copy(
+                imager = uiState.imager.copy(
+                    widthPercent = width ?: uiState.imager.widthPercent,
+                    bassCrossoverHz = crossover ?: uiState.imager.bassCrossoverHz,
+                    bassWidthPercent = bassWidth ?: uiState.imager.bassWidthPercent
+                )
+            )
+        },
+        onUpdateTube = { drive, bias, mix, type ->
+            uiState = uiState.copy(
+                tube = uiState.tube.copy(
+                    drive = drive ?: uiState.tube.drive,
+                    bias = bias ?: uiState.tube.bias,
+                    mix = mix ?: uiState.tube.mix,
+                    tubeType = type ?: uiState.tube.tubeType
+                )
+            )
+        },
+        onUpdateLimiter = { ceiling, release, truePeak ->
+            uiState = uiState.copy(
+                limiter = uiState.limiter.copy(
+                    ceilingDb = ceiling ?: uiState.limiter.ceilingDb,
+                    releaseMs = release ?: uiState.limiter.releaseMs,
+                    truePeak = truePeak ?: uiState.limiter.truePeak
+                )
+            )
+        },
+        onLoadPreset = { presetId ->
+            val preset = PresetRepository.defaultPresets.firstOrNull { it.id == presetId }
+            if (preset != null) {
+                uiState = uiState.copy(
+                    activePreset = preset.name,
+                    dynamics = preset.dynamics,
+                    eq = preset.eq,
+                    imager = preset.imager,
+                    tube = preset.tube,
+                    limiter = preset.limiter
+                )
             }
         }
-    }
+    )
 }
 
 @Composable

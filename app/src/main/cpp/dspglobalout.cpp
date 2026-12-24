@@ -35,7 +35,7 @@ public:
         oboe::AudioStreamBuilder builder;
         builder.setDirection(oboe::Direction::Output)
                 ->setPerformanceMode(oboe::PerformanceMode::LowLatency)
-                ->setSharingMode(oboe::SharingMode::Exclusive)
+                ->setSharingMode(oboe::SharingMode::Shared)
                 ->setFormat(oboe::AudioFormat::Float)
                 ->setChannelCount(oboe::ChannelCount::Stereo)
                 ->setSampleRate(48000)
@@ -74,7 +74,7 @@ public:
     // Parameter setter (thread-safe via std::atomic)
     void setBypass(bool bypass) { mBypass.store(bypass); }
     void setDynamicsEnabled(bool enabled) { mDynamicsEnabled.store(enabled); }
-    void setMasterGainDb(float db) { mMasterGainDb.store(std::clamp(db, -24.0f, 6.0f)); }
+    void setMasterGainDb(float db) { mMasterGainDb.store(std::clamp(db, -24.0f, 12.0f)); }
     void setThresholdDb(float db) { mThresholdDb.store(std::clamp(db, -60.0f, 0.0f)); }
     void setRatio(float ratio) { mRatio.store(std::clamp(ratio, 1.0f, 20.0f)); }
     void setAttackMs(float ms) {
@@ -86,7 +86,7 @@ public:
         updateTimeConstants();
     }
     void setCeilingDb(float db) { mCeilingDb.store(std::clamp(db, -12.0f, 0.0f)); }
-    void setMakeupGainDb(float db) { mMakeupGainDb.store(std::clamp(db, -12.0f, 12.0f)); }
+    void setMakeupGainDb(float db) { mMakeupGainDb.store(std::clamp(db, -12.0f, 24.0f)); }
     void setKneeDb(float db) { mKneeDb.store(std::clamp(db, 0.0f, 6.0f)); }
     void setMix(float mix) { mMix.store(std::clamp(mix, 0.0f, 1.0f)); }
 
@@ -129,9 +129,9 @@ public:
             if (!bypass && dynEnabled) {
                 float detector = std::max(std::fabs(inL), std::fabs(inR));
                 if (detector > mEnvelope) {
-                    mEnvelope = mAttackCoeff * (mEnvelope - detector) + detector;
+                    mEnvelope = mAttackCoeff * mEnvelope + (1.0f - mAttackCoeff) * detector;
                 } else {
-                    mEnvelope = mReleaseCoeff * (mEnvelope - detector) + detector;
+                    mEnvelope = mReleaseCoeff * mEnvelope + (1.0f - mReleaseCoeff) * detector;
                 }
 
                 float envDb = linearToDb(mEnvelope);

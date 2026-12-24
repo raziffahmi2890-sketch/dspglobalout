@@ -74,7 +74,7 @@ fun DynamicsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = String.format("-%.1f dB", uiState.meters.gainReductionDb),
+                            text = String.format("%.1f dB", uiState.meters.gainReductionDb),
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.secondary
                         )

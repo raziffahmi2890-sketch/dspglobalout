@@ -6,8 +6,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -91,9 +91,9 @@ fun HeaderBar(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TelemetryChip(label = "96 kHz", sub = "SR")
-                TelemetryChip(label = "3.2 ms", sub = "Latency")
-                TelemetryChip(label = "4.1%", sub = "CPU")
+                TelemetryChip(label = "48 kHz", sub = "SR")
+                TelemetryChip(label = "Low", sub = "Latency")
+                TelemetryChip(label = "Native", sub = "Engine")
                 TelemetryChip(label = uiState.oversampling, sub = "Oversample")
             }
 
@@ -107,7 +107,7 @@ fun HeaderBar(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        imageVector = Icons.Rounded.VolumeUp,
+                        imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
                         contentDescription = "Master Out",
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(20.dp)

@@ -59,7 +59,7 @@ fun RoutingScreen(
                     style = MaterialTheme.typography.titleSmall
                 )
                 Text(
-                    text = "Current Buffer: 128 samples (3.2 ms latency @ 96kHz)\nOversampling eliminates inter-sample peaks during high-gain mastering.",
+                    text = "Native Oboe engine at 48 kHz with low-latency output.\nOversampling is a processing preference and is currently not implemented by the native engine.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
