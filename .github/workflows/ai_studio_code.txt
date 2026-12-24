@@ -1,0 +1,104 @@
+name: Release APK
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Tag to release (leave blank to use the current tag or auto-bump version)"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve release tag
+        id: resolve-tag
+        env:
+          INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          TAG="${INPUT_RELEASE_TAG:-}"
+          TAG="${TAG#"${TAG%%[![:space:]]*}"}"
+          TAG="${TAG%"${TAG##*[![:space:]]}"}"
+
+          if [[ "$TAG" == *$'\n'* || "$TAG" == *$'\r'* ]]; then
+            echo "::error::release_tag must be a single line."
+            exit 1
+          fi
+
+          if [[ -z "$TAG" ]]; then
+            if [[ "${GITHUB_REF_TYPE:-}" == "tag" && -n "${GITHUB_REF_NAME:-}" ]]; then
+              TAG="$GITHUB_REF_NAME"
+            else
+              LATEST_TAG="$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n1 || true)"
+              if [[ -n "$LATEST_TAG" && "$LATEST_TAG" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+                MAJOR="${BASH_REMATCH[1]}"
+                MINOR="${BASH_REMATCH[2]}"
+                PATCH=$((10#${BASH_REMATCH[3]} + 1))
+                TAG="v${MAJOR}.${MINOR}.${PATCH}"
+              else
+                TAG="v1.0.0"
+              fi
+
+              while git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null 2>&1; do
+                if [[ "$TAG" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+                  MAJOR="${BASH_REMATCH[1]}"
+                  MINOR="${BASH_REMATCH[2]}"
+                  PATCH=$((10#${BASH_REMATCH[3]} + 1))
+                  TAG="v${MAJOR}.${MINOR}.${PATCH}"
+                else
+                  TAG="${TAG}-$(date -u +%Y%m%d%H%M%S)"
+                  break
+                fi
+              done
+
+              echo "::notice::No release_tag provided on branch run; using auto-generated tag: ${TAG}"
+            fi
+          fi
+
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "Resolved RELEASE_TAG=${TAG}"
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android build tools
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "cmake;3.22.1" "ndk;27.0.12077973"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install Gemini CLI for release notes
+        run: |
+          if [[ -z "${GEMINI_API_KEY:-}" ]]; then
+            echo "GEMINI_API_KEY is not configured; GitHub will generate release notes."
+          elif ! npm install --global @google/gemini-cli@0.74.1; then
+            echo "::warning::Gemini CLI installation failed; GitHub will generate release notes."
+          fi
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+
+      - name: Build, sign, and publish release
+        run: |
+          bash scripts/build-and-release.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          RELEASE_TAG: ${{ steps.resolve-tag.outputs.tag }}
